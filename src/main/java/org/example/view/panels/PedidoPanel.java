@@ -61,7 +61,7 @@ public class PedidoPanel extends JPanel {
         JPanel rightOrder = new JPanel(new BorderLayout(0, 12));
         rightOrder.setPreferredSize(new Dimension(340, 0));
         rightOrder.setBackground(Color.WHITE);
-        rightOrder.putClientProperty(FlatClientProperties.STYLE, "arc: 12; background: #ffffff; borderColor: #e2e8f0; borderWidth: 1;");
+        rightOrder.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
         rightOrder.setBorder(new EmptyBorder(16, 16, 16, 16));
 
         // Encabezado
@@ -150,7 +150,7 @@ public class PedidoPanel extends JPanel {
     private JPanel crearCardProducto(String nombre, String desc, double precio) {
         JPanel card = new JPanel(new BorderLayout(0, 8));
         card.setBackground(Color.WHITE);
-        card.putClientProperty(FlatClientProperties.STYLE, "arc: 12; background: #ffffff; borderColor: #e2e8f0; borderWidth: 1;");
+        card.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
         card.setBorder(new EmptyBorder(14, 14, 14, 14));
 
         JPanel top = new JPanel(new GridLayout(2, 1, 0, 4));

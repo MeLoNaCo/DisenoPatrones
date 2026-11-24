@@ -54,7 +54,7 @@ public class CocinaPanel extends JPanel {
         JPanel card = new JPanel(new BorderLayout(0, 10));
         card.setBackground(Color.WHITE);
         card.setMaximumSize(new Dimension(500, 200));
-        card.putClientProperty(FlatClientProperties.STYLE, "arc: 12; background: #ffffff; borderColor: #e2e8f0; borderWidth: 1;");
+        card.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
         card.setBorder(new EmptyBorder(14, 14, 14, 14));
 
         JPanel head = new JPanel(new BorderLayout());

@@ -69,7 +69,7 @@ public class ReportesPanel extends JPanel {
         // Columna 1: Más vendidos
         JPanel pnlVendidos = new JPanel(new BorderLayout(0, 10));
         pnlVendidos.setBackground(Color.WHITE);
-        pnlVendidos.putClientProperty(FlatClientProperties.STYLE, "arc: 12; background: #ffffff; borderColor: #e2e8f0; borderWidth: 1;");
+        pnlVendidos.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
         pnlVendidos.setBorder(new EmptyBorder(14, 14, 14, 14));
 
         JLabel tVend = new JLabel("Productos Más Vendidos");
@@ -97,7 +97,7 @@ public class ReportesPanel extends JPanel {
         // Columna 2: Resumen por canal
         JPanel pnlCanal = new JPanel(new BorderLayout(0, 10));
         pnlCanal.setBackground(Color.WHITE);
-        pnlCanal.putClientProperty(FlatClientProperties.STYLE, "arc: 12; background: #ffffff; borderColor: #e2e8f0; borderWidth: 1;");
+        pnlCanal.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
         pnlCanal.setBorder(new EmptyBorder(14, 14, 14, 14));
 
         JLabel tCan = new JLabel("Ventas por Tipo de Pedido");
@@ -123,7 +123,7 @@ public class ReportesPanel extends JPanel {
     private JPanel crearCardKPI(String label, String valor) {
         JPanel c = new JPanel(new GridLayout(2, 1, 0, 4));
         c.setBackground(Color.WHITE);
-        c.putClientProperty(FlatClientProperties.STYLE, "arc: 10; background: #ffffff; borderColor: #e2e8f0; borderWidth: 1;");
+        c.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,10");
         c.setBorder(new EmptyBorder(12, 14, 12, 14));
 
         JLabel l = new JLabel(label);

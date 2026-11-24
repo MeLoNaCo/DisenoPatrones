@@ -48,7 +48,7 @@ public class MesasPanel extends JPanel {
         JPanel panelCobro = new JPanel(new BorderLayout(0, 14));
         panelCobro.setPreferredSize(new Dimension(340, 0));
         panelCobro.setBackground(Color.WHITE);
-        panelCobro.putClientProperty(FlatClientProperties.STYLE, "arc: 12; background: #ffffff; borderColor: #e2e8f0; borderWidth: 1;");
+        panelCobro.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
         panelCobro.setBorder(new EmptyBorder(16, 16, 16, 16));
 
         JLabel detalleMesaTitulo = new JLabel("Mesa 4 - Orden #1042");
@@ -100,8 +100,8 @@ public class MesasPanel extends JPanel {
         card.setCursor(new Cursor(Cursor.HAND_CURSOR));
 
         String borderStyle = selected 
-            ? "arc: 12; background: #ffffff; borderColor: #ea580c; borderWidth: 2;"
-            : "arc: 12; background: #ffffff; borderColor: #e2e8f0; borderWidth: 1;";
+            ? "background: #ffffff; border: 1,1,1,1,#EA580C,2,12"
+            : "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12";
         card.putClientProperty(FlatClientProperties.STYLE, borderStyle);
         card.setBorder(new EmptyBorder(14, 14, 14, 14));
 
