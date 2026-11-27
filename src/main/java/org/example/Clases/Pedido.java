@@ -2,11 +2,13 @@ package org.example.Clases;
 
 import org.example.CanalVenta.CanalVenta;
 import org.example.Descuento.Descuento;
+import org.example.Descuento.SinDescuento;
 import org.example.Pago.MetodoPago;
 
+import java.util.ArrayList;
 import java.util.List;
 
-public class Pedido {
+public class Pedido implements Cloneable{
     private int id;
     private Cliente cliente;
     private List<DetallePedido> detallePedido;
@@ -21,6 +23,29 @@ public class Pedido {
         this.canalVenta = canalVenta;
         this.descuento = descuento;
         this.metodoPago = metodoPago;
+    }
+
+    @Override
+    public Pedido clone() {
+        try {
+            Pedido copia = (Pedido) super.clone();
+
+            copia.id = 0;   // pedido nuevo: el id lo asigna quien lo guarde
+
+            // Lista nueva con copias de cada detalle
+            List<DetallePedido> detallesCopia = new ArrayList<>();
+            for (DetallePedido d : this.detallePedido) {
+                detallesCopia.add(d.clone());
+            }
+            copia.detallePedido = detallesCopia;
+
+            // Sin descuento de base
+            copia.descuento = new SinDescuento();
+
+            return copia;
+        } catch (CloneNotSupportedException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public int getId() {

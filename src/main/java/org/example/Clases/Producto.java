@@ -1,33 +1,25 @@
 package org.example.Clases;
 
-public class Producto implements Cloneable{
-    private int id;
+import java.math.BigDecimal;
+
+public class Producto {
+    private Long id;
     private String nombre;
     private Categoria categoria;
-    private double precio;
+    private BigDecimal precio;
 
-
-    public Producto(int id, String nombre, Categoria categoria, double precio){
+    public Producto(Long id, String nombre, Categoria categoria, BigDecimal precio) {
         this.id = id;
         this.nombre = nombre;
         this.categoria = categoria;
         this.precio = precio;
     }
 
-    @Override
-    public Producto clone(){
-        try{
-            return (Producto) super.clone();//clonacion supericial
-        }catch(CloneNotSupportedException e){
-            throw new RuntimeException(e);
-        }
-    }
-
-    public int getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(int id) {
+    public void setId(Long id) {
         this.id = id;
     }
 
@@ -39,19 +31,19 @@ public class Producto implements Cloneable{
         this.nombre = nombre;
     }
 
-    public String getCategoria() {
-        return categoria.name();
+    public Categoria getCategoria() {
+        return categoria;
     }
 
     public void setCategoria(Categoria categoria) {
         this.categoria = categoria;
     }
 
-    public double getPrecio() {
+    public BigDecimal getPrecio() {
         return precio;
     }
 
-    public void setPrecio(double precio) {
+    public void setPrecio(BigDecimal precio) {
         this.precio = precio;
     }
 }

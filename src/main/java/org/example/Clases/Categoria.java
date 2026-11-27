@@ -1,20 +1,25 @@
 package org.example.Clases;
 
-public enum Categoria {
-    ACOMPANAMIENTO,
-    BEBIDA,
-    POSTRE,
-    POLLO,
-    HAMBURGUESA;
+public class Categoria {
+    private Long id;
+    private String nombre;
+    private boolean activa;
 
-    @Override
-    public String toString() {
-        return switch (this) {
-            case ACOMPANAMIENTO -> "Acompañamiento";
-            case BEBIDA -> "Bebida";
-            case POSTRE -> "Postre";
-            case POLLO -> "Pollo";
-            case HAMBURGUESA -> "Hamburguesa";
-        };
+    public Categoria(Long id, String nombre, boolean activa) {
+        this.id = id;
+        this.nombre = nombre;
+        this.activa = activa;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public boolean isActiva() {
+        return activa;
     }
 }
