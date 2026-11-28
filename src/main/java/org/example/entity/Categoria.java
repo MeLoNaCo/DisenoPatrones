@@ -1,4 +1,4 @@
-package org.example.Clases;
+package org.example.entity;
 
 public class Categoria {
     private Long id;

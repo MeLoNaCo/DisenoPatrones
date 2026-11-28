@@ -1,22 +1,12 @@
 package org.example;
 
-import org.example.CanalVenta.CanalVenta;
-import org.example.CanalVenta.Delivery;
-import org.example.CanalVenta.Local;
-import org.example.Clases.*;
+import org.example.entity.*;
 import org.example.ComboBuilder.Combo;
 import org.example.ComboBuilder.ComboBuilder;
 import org.example.ComboBuilder.ComboDetalle;
-import org.example.Descuento.Descuento;
-import org.example.Descuento.PrimeraCompra;
-import org.example.Descuento.SinDescuento;
 import org.example.EmpleadoFactoryMethod.Cargo;
 import org.example.EmpleadoFactoryMethod.Empleado;
 import org.example.EmpleadoFactoryMethod.EmpleadoFactory;
-import org.example.Pago.CalculadoraPago;
-import org.example.Pago.Efectivo;
-import org.example.Pago.MetodoPago;
-import org.example.Pago.Yape;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

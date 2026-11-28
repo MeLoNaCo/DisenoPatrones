@@ -1,7 +1,7 @@
 package org.example.ComboBuilder;
 
-import org.example.Clases.Categoria;
-import org.example.Clases.Producto;
+import org.example.entity.Categoria;
+import org.example.entity.Producto;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

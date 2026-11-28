@@ -1,4 +1,4 @@
-package org.example.Clases;
+package org.example.entity;
 
 public class DetallePedido implements Cloneable {
     Producto producto;

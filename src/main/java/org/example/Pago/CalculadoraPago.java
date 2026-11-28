@@ -1,7 +1,7 @@
 package org.example.Pago;
 
-import org.example.Clases.DetallePedido;
-import org.example.Clases.Pedido;
+import org.example.entity.DetallePedido;
+import org.example.entity.Pedido;
 
 import java.math.BigDecimal;
 

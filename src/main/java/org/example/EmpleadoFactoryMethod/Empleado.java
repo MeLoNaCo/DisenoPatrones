@@ -1,6 +1,6 @@
 package org.example.EmpleadoFactoryMethod;
 
-import org.example.Clases.Persona;
+import org.example.entity.Persona;
 
 public abstract class Empleado extends Persona {
     private Cargo cargo;

@@ -1,6 +1,6 @@
 package org.example.ComboBuilder;
 
-import org.example.Clases.Producto;
+import org.example.entity.Producto;
 
 public class ComboDetalle {
     private final Producto producto;

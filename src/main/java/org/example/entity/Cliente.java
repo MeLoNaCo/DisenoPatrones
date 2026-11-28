@@ -1,4 +1,4 @@
-package org.example.Clases;
+package org.example.entity;
 
 public class Cliente {
     private int id;
