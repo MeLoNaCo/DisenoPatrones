@@ -99,9 +99,14 @@ public class MainFrame extends JFrame {
         contentPanel.add(new SucursalesPanel(this), "Sucursales");
 
         // Pestañas restantes (vistas de la app)
-        contentPanel.add(new PedidoPanel(), "Pedido");
+        PedidoPanel pedidoPanel = new PedidoPanel();
+        CocinaPanel cocinaPanel = new CocinaPanel();
+        pedidoPanel.agregarPedidoObserver(cocinaPanel);
+        pedidoPanel.agregarPedidoObserver(new org.example.observer.RegistroPedidoObserver());
+
+        contentPanel.add(pedidoPanel, "Pedido");
         contentPanel.add(new MesasPanel(), "Mesas");
-        contentPanel.add(new CocinaPanel(), "Cocina");
+        contentPanel.add(cocinaPanel, "Cocina");
         contentPanel.add(new InventarioPanel(), "Inventario");
         contentPanel.add(new RecogerProductosPanel(), "Recoger productos");
         contentPanel.add(new MantenimientoPanel(), "Mantenimiento");

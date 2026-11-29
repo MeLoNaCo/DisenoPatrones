@@ -39,6 +39,14 @@ public class PedidoPanel extends JPanel {
     private List<Producto> productos = new ArrayList<>();
     private final List<DetallePedido> detalles = new ArrayList<>();
     private CanalVenta canalActual = new Local();
+    
+    private final org.example.memento.PedidoCaretaker caretaker = new org.example.memento.PedidoCaretaker();
+    private final org.example.observer.PedidoSubject pedidoSubject = new org.example.observer.PedidoSubject();
+    private JButton btnDeshacer;
+
+    public void agregarPedidoObserver(org.example.observer.PedidoObserver observer) {
+        pedidoSubject.suscribir(observer);
+    }
 
     public PedidoPanel() {
         setLayout(new BorderLayout());
@@ -236,13 +244,29 @@ public class PedidoPanel extends JPanel {
         totalRow.add(totalLabel, BorderLayout.EAST);
         footerOrder.add(totalRow, BorderLayout.NORTH);
 
+        JPanel accionesFooter = new JPanel(new GridLayout(1, 2, 8, 0));
+        accionesFooter.setBackground(Color.WHITE);
+
+        btnDeshacer = new JButton("Deshacer");
+        btnDeshacer.setFont(AppTheme.FONT_BOLD);
+        btnDeshacer.setPreferredSize(new Dimension(0, 44));
+        btnDeshacer.setEnabled(false);
+        btnDeshacer.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnDeshacer.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0; hoverBackground: #f1f5f9;");
+        btnDeshacer.addActionListener(e -> deshacerCambio());
+
         JButton btnEnviar = new JButton("Enviar a cocina");
         btnEnviar.setFont(AppTheme.FONT_BOLD);
         btnEnviar.setPreferredSize(new Dimension(0, 44));
         btnEnviar.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnEnviar.putClientProperty(FlatClientProperties.STYLE, "arc: 8; background: #ea580c; foreground: #ffffff; hoverBackground: #c2410c; borderWidth: 0;");
+        btnEnviar.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #ea580c; foreground: #ffffff; hoverBackground: #c2410c; borderWidth: 0;");
         btnEnviar.addActionListener(e -> enviarPedido());
-        footerOrder.add(btnEnviar, BorderLayout.SOUTH);
+
+        accionesFooter.add(btnDeshacer);
+        accionesFooter.add(btnEnviar);
+        footerOrder.add(accionesFooter, BorderLayout.SOUTH);
 
         rightOrder.add(footerOrder, BorderLayout.SOUTH);
         add(rightOrder, BorderLayout.EAST);
@@ -252,6 +276,9 @@ public class PedidoPanel extends JPanel {
     }
 
     private void seleccionarCanal(CanalVenta canal, JButton activo) {
+        if (canal != canalActual) {
+            guardarSnapshot();
+        }
         canalActual = canal;
         styleTypeBtn(btnSalon, activo == btnSalon);
         styleTypeBtn(btnLlevar, activo == btnLlevar);
@@ -275,7 +302,8 @@ public class PedidoPanel extends JPanel {
             JOptionPane.showMessageDialog(this, "Seleccione una mesa activa para el canal Salón.",
                     "Mesa requerida", JOptionPane.WARNING_MESSAGE);
             return;
-        }
+        } 
+        guardarSnapshot();
         for (DetallePedido d : detalles) {
             if (d.getProducto().getId().equals(p.getId())) {
                 d.setCantidad(d.getCantidad() + 1);
@@ -301,8 +329,7 @@ public class PedidoPanel extends JPanel {
             double precio = d.getProducto().getPrecio() != null ? d.getProducto().getPrecio().doubleValue() : 0.0;
             double subtotal = precio * d.getCantidad();
             currentTotal += subtotal;
-            listaComanda.add(crearFilaItem(d.getCantidad() + "x " + d.getProducto().getNombre(),
-                    String.format("$%.2f", subtotal)));
+            listaComanda.add(crearFilaItem(d.getCantidad() + "x " + d.getProducto().getNombre(), String.format("$%.2f", subtotal)));
             listaComanda.add(Box.createVerticalStrut(8));
         }
 
@@ -362,7 +389,10 @@ public class PedidoPanel extends JPanel {
                     int id = get();
                     JOptionPane.showMessageDialog(PedidoPanel.this,
                             "Pedido #" + id + " enviado a cocina.", "Éxito", JOptionPane.INFORMATION_MESSAGE);
+                    pedidoSubject.notificarPedidoCreado(pedido);
                     detalles.clear();
+                    caretaker.limpiar();
+                    btnDeshacer.setEnabled(false);
                     refrescarComanda();
                     cargarMesasDesdeBD();
                 } catch (Exception ex) {
@@ -497,6 +527,51 @@ public class PedidoPanel extends JPanel {
         card.add(bottom, BorderLayout.SOUTH);
 
         return card;
+    }
+
+    private void quitarUno(DetallePedido detalle) {
+        guardarSnapshot();
+        if (detalle.getCantidad() > 1) {
+            detalle.setCantidad(detalle.getCantidad() - 1);
+        } else {
+            detalles.remove(detalle);
+        }
+        refrescarComanda();
+    }
+
+    private void guardarSnapshot() {
+        Mesa mesa = (cbMesa != null) ? (Mesa) cbMesa.getSelectedItem() : null;
+        caretaker.guardar(new org.example.memento.PedidoMemento(detalles, canalActual, mesa));
+        if (btnDeshacer != null) {
+            btnDeshacer.setEnabled(caretaker.hayHistorial());
+        }
+    }
+
+    private void deshacerCambio() {
+        org.example.memento.PedidoMemento previo = caretaker.deshacer();
+        if (previo == null) {
+            return;
+        }
+        detalles.clear();
+        detalles.addAll(previo.getDetalles());
+        canalActual = previo.getCanalVenta() != null ? previo.getCanalVenta() : new Local();
+
+        styleTypeBtn(btnSalon, canalActual instanceof Local);
+        styleTypeBtn(btnLlevar, !(canalActual instanceof Local) && !(canalActual instanceof Delivery));
+        styleTypeBtn(btnDelivery, canalActual instanceof Delivery);
+        mesaRow.setVisible(canalActual instanceof Local);
+
+        if (previo.getMesa() != null && cbMesa != null) {
+            for (int i = 0; i < cbMesa.getItemCount(); i++) {
+                if (cbMesa.getItemAt(i).getId().equals(previo.getMesa().getId())) {
+                    cbMesa.setSelectedIndex(i);
+                    break;
+                }
+            }
+        }
+        btnDeshacer.setEnabled(caretaker.hayHistorial());
+        actualizarTituloOrden();
+        refrescarComanda();
     }
 
     private JPanel crearFilaItem(String nombre, String precio) {
