@@ -1,10 +1,14 @@
 package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import org.example.ComboBuilder.Combo;
+import org.example.dao.ProductoDao;
+import org.example.entity.Producto;
 import org.example.view.AppTheme;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,36 +16,44 @@ public class PedidoPanel extends JPanel {
     private JPanel gridProductos;
     private JPanel listaComanda;
     private JLabel totalLabel;
+    private JLabel lblEstadoProductos;
     private double currentTotal = 60.94;
     private JButton btnSalon, btnLlevar, btnDelivery;
     private JButton[] catButtons;
     private String categoriaActiva = "Todos";
-
-    // Catálogo en memoria. Sustituir por la consulta a la BD manteniendo el
-    // nombre de categoría tal cual se muestra en los botones.
-    private final List<Producto> productos = new ArrayList<>();
+    private List<Producto> productos = new ArrayList<>();
 
     public PedidoPanel() {
         setLayout(new BorderLayout());
         setBackground(AppTheme.BG_MAIN);
         setBorder(new EmptyBorder(16, 20, 16, 20));
 
-        cargarProductos();
         initUI();
+        cargarProductosDesdeBD();
     }
 
-    private void cargarProductos() {
-        productos.add(new Producto("Hamburguesa Clásica", "Carne de res, queso cheddar y vegetal...", 14.00, "Platos principales"));
-        productos.add(new Producto("Tacos al Pastor x3", "Cerdo adobado, piña asada, cilantro y ...", 12.50, "Platos principales"));
-        productos.add(new Producto("Limonada Menta", "Jugo de limón natural con hojas de me...", 4.20, "Bebidas"));
-        productos.add(new Producto("Pizza Margarita", "Salsa de tomate, mozzarella fresca y al...", 16.50, "Platos principales"));
-        productos.add(new Producto("Tiramisú", "Bizcocho de café con crema de masca...", 6.50, "Postres"));
-        productos.add(new Producto("Ceviche Mixto", "Pesca del día, camarones y leche de ti...", 15.20, "Entradas"));
-        productos.add(new Producto("Ensalada César", "Lechuga romana, pollo grillado y aderezo...", 9.50, "Entradas"));
-        productos.add(new Producto("Pasta Alfredo", "Fettuccine en salsa cremosa de parmesano", 13.00, "Platos principales"));
-        productos.add(new Producto("Agua de Horchata", "Bebida tradicional de arroz y canela", 3.50, "Bebidas"));
-        productos.add(new Producto("Menú Ejecutivo", "Entrada, plato principal y bebida", 18.90, "Menús"));
-        productos.add(new Producto("Menú Familiar", "Cuatro platos principales y bebidas", 32.00, "Menús"));
+    /** Carga el catálogo con ProductoDao.readAll() sin bloquear el EDT. */
+    private void cargarProductosDesdeBD() {
+        new SwingWorker<List<Producto>, Void>() {
+            @Override
+            protected List<Producto> doInBackground() throws Exception {
+                return new ProductoDao().readAll();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    productos = get();
+                    lblEstadoProductos.setVisible(false);
+                    mostrarProductos(categoriaActiva);
+                } catch (Exception ex) {
+                    lblEstadoProductos.setText("No se pudo cargar el catálogo desde la base de datos.");
+                    lblEstadoProductos.setVisible(true);
+                    mostrarProductos(categoriaActiva);
+                    ex.printStackTrace();
+                }
+            }
+        }.execute();
     }
 
     private void initUI() {
@@ -69,18 +81,26 @@ public class PedidoPanel extends JPanel {
         actualizarEstiloCategorias("Todos");
         leftArea.add(catBar, BorderLayout.NORTH);
 
-        // Grilla de Productos
+        lblEstadoProductos = new JLabel("Cargando productos...");
+        lblEstadoProductos.setFont(AppTheme.FONT_SMALL);
+        lblEstadoProductos.setForeground(AppTheme.TEXT_MUTED);
+        lblEstadoProductos.setBorder(new EmptyBorder(6, 2, 0, 0));
+        leftArea.add(lblEstadoProductos, BorderLayout.SOUTH);
+
+        // Grilla de Productos: 3 columnas por fila y alto uniforme
         gridProductos = new JPanel(new GridLayout(0, 3, 14, 14));
         gridProductos.setBackground(AppTheme.BG_MAIN);
 
-        JScrollPane scrollProductos = new JScrollPane(gridProductos);
+        JPanel wrapperProductos = new JPanel(new BorderLayout());
+        wrapperProductos.setBackground(AppTheme.BG_MAIN);
+        wrapperProductos.add(gridProductos, BorderLayout.NORTH);
+
+        JScrollPane scrollProductos = new JScrollPane(wrapperProductos);
         scrollProductos.setBorder(BorderFactory.createEmptyBorder());
         scrollProductos.getViewport().setBackground(AppTheme.BG_MAIN);
         scrollProductos.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         leftArea.add(scrollProductos, BorderLayout.CENTER);
         add(leftArea, BorderLayout.CENTER);
-
-        mostrarProductos("Todos");
 
         // Panel Comanda Lateral
         JPanel rightOrder = new JPanel(new BorderLayout(0, 12));
@@ -160,18 +180,20 @@ public class PedidoPanel extends JPanel {
 
         rightOrder.add(footerOrder, BorderLayout.SOUTH);
         add(rightOrder, BorderLayout.EAST);
+
+        mostrarProductos("Todos");
     }
 
     /**
      * Reconstruye la grilla con los productos de la categoría indicada.
-     * "Todos" muestra el catálogo completo.
+     * "Todos" muestra el catálogo completo; "Menús" muestra los combos.
      */
     private void mostrarProductos(String categoria) {
         gridProductos.removeAll();
 
         for (Producto p : productos) {
-            if ("Todos".equals(categoria) || p.categoria.equals(categoria)) {
-                gridProductos.add(crearCardProducto(p.nombre, p.desc, p.precio));
+            if (perteneceACategoria(p, categoria)) {
+                gridProductos.add(crearCardProducto(p));
             }
         }
 
@@ -185,6 +207,40 @@ public class PedidoPanel extends JPanel {
         actualizarEstiloCategorias(categoria);
         gridProductos.revalidate();
         gridProductos.repaint();
+    }
+
+    private boolean perteneceACategoria(Producto p, String categoria) {
+        if ("Todos".equals(categoria)) {
+            return true;
+        }
+        if ("Menús".equals(categoria)) {
+            return p instanceof Combo;
+        }
+        return categoria.equals(categoriaUi(p));
+    }
+
+    /** Mapea la categoría de la BD (entrada, principal, bebida...) al botón de la UI. */
+    private String categoriaUi(Producto p) {
+        if (p instanceof Combo) {
+            return "Menús";
+        }
+        String nombre = p.getCategoria() != null ? p.getCategoria().getNombre() : "";
+        String limpio = Normalizer.normalize(nombre, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").trim().toLowerCase();
+        switch (limpio) {
+            case "entrada":
+                return "Entradas";
+            case "principal":
+                return "Platos principales";
+            case "bebida":
+                return "Bebidas";
+            case "postre":
+                return "Postres";
+            case "acompanamiento":
+                return "Acompañamientos";
+            default:
+                return "Otros";
+        }
     }
 
     private void actualizarEstiloCategorias(String categoria) {
@@ -207,11 +263,16 @@ public class PedidoPanel extends JPanel {
         }
     }
 
-    private JPanel crearCardProducto(String nombre, String desc, double precio) {
+    private JPanel crearCardProducto(Producto p) {
         JPanel card = new JPanel(new BorderLayout(0, 8));
+        card.setPreferredSize(new Dimension(0, 170));
         card.setBackground(Color.WHITE);
         card.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
         card.setBorder(new EmptyBorder(14, 14, 14, 14));
+
+        String nombre = p.getNombre();
+        String desc = (p instanceof Combo ? "Combo · " : "Categoría: ") + categoriaUi(p);
+        double precio = p.getPrecio() != null ? p.getPrecio().doubleValue() : 0.0;
 
         JPanel top = new JPanel(new GridLayout(2, 1, 0, 4));
         top.setBackground(Color.WHITE);
@@ -270,20 +331,5 @@ public class PedidoPanel extends JPanel {
         row.add(name, BorderLayout.WEST);
         row.add(pr, BorderLayout.EAST);
         return row;
-    }
-
-    /** Modelo simple de catálogo; se reemplazará por la consulta a la BD. */
-    private static class Producto {
-        final String nombre;
-        final String desc;
-        final double precio;
-        final String categoria;
-
-        Producto(String nombre, String desc, double precio, String categoria) {
-            this.nombre = nombre;
-            this.desc = desc;
-            this.precio = precio;
-            this.categoria = categoria;
-        }
     }
 }
