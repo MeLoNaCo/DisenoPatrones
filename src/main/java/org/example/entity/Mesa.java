@@ -1,6 +1,6 @@
 package org.example.entity;
 
-import org.example.EmpleadoFactoryMethod.Empleado;
+import org.example.empleadoFactoryMethod.Empleado;
 
 public class Mesa {
     private final Long id;

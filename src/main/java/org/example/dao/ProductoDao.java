@@ -1,10 +1,10 @@
 package org.example.dao;
 
-import org.example.ComboBuilder.Combo;
-import org.example.ComboBuilder.ComboBuilder;
-import org.example.ComboBuilder.ComboDetalle;
-import org.example.Repository.ConexionDB;
-import org.example.Repository.ICrudDao;
+import org.example.comboBuilder.Combo;
+import org.example.comboBuilder.ComboBuilder;
+import org.example.comboBuilder.ComboDetalle;
+import org.example.repository.ConexionDB;
+import org.example.repository.ICrudDao;
 import org.example.entity.Categoria;
 import org.example.entity.Producto;
 

@@ -1,11 +1,11 @@
 package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import org.example.ComboBuilder.ComboBuilder;
-import org.example.ComboBuilder.ComboDetalle;
-import org.example.EmpleadoFactoryMethod.Cargo;
-import org.example.EmpleadoFactoryMethod.Empleado;
-import org.example.EmpleadoFactoryMethod.EmpleadoFactory;
+import org.example.comboBuilder.ComboBuilder;
+import org.example.comboBuilder.ComboDetalle;
+import org.example.empleadoFactoryMethod.Cargo;
+import org.example.empleadoFactoryMethod.Empleado;
+import org.example.empleadoFactoryMethod.EmpleadoFactory;
 import org.example.dao.CargoDao;
 import org.example.dao.CategoriaDao;
 import org.example.dao.EmpleadoDao;
@@ -16,7 +16,6 @@ import org.example.view.AppTheme;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.math.BigDecimal;
@@ -306,7 +305,7 @@ public class MantenimientoPanel extends JPanel {
         };
         for (Producto p : productos) {
             String cat = p.getCategoria() != null ? p.getCategoria().getNombre() : "";
-            String tipo = p instanceof org.example.ComboBuilder.Combo ? "Combo" : "Producto";
+            String tipo = p instanceof org.example.comboBuilder.Combo ? "Combo" : "Producto";
             model.addRow(new Object[]{
                     "#PRD-" + String.format("%03d", p.getId()),
                     p.getNombre(),
@@ -417,7 +416,7 @@ public class MantenimientoPanel extends JPanel {
 
         DefaultComboBoxModel<Producto> modeloDisponibles = new DefaultComboBoxModel<>();
         for (Producto p : productos) {
-            if (!(p instanceof org.example.ComboBuilder.Combo)) {
+            if (!(p instanceof org.example.comboBuilder.Combo)) {
                 modeloDisponibles.addElement(p);
             }
         }

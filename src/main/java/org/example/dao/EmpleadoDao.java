@@ -1,10 +1,10 @@
 package org.example.dao;
 
-import org.example.EmpleadoFactoryMethod.Cargo;
-import org.example.EmpleadoFactoryMethod.Empleado;
-import org.example.EmpleadoFactoryMethod.EmpleadoFactory;
-import org.example.Repository.ConexionDB;
-import org.example.Repository.ICrudDao;
+import org.example.empleadoFactoryMethod.Cargo;
+import org.example.empleadoFactoryMethod.Empleado;
+import org.example.empleadoFactoryMethod.EmpleadoFactory;
+import org.example.repository.ConexionDB;
+import org.example.repository.ICrudDao;
 
 import java.sql.CallableStatement;
 import java.sql.Connection;

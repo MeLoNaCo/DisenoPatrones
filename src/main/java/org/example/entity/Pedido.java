@@ -1,9 +1,9 @@
 package org.example.entity;
 
-import org.example.CanalVenta.CanalVenta;
-import org.example.Descuento.Descuento;
-import org.example.Descuento.SinDescuento;
-import org.example.Pago.MetodoPago;
+import org.example.canalVenta.CanalVenta;
+import org.example.descuento.Descuento;
+import org.example.descuento.SinDescuento;
+import org.example.pago.MetodoPago;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -1,8 +1,8 @@
 package org.example.dao;
 
-import org.example.Repository.ConexionDB;
-import org.example.Repository.ICrudDao;
-import org.example.Repository.IProceso;
+import org.example.repository.ConexionDB;
+import org.example.repository.ICrudDao;
+import org.example.repository.IProceso;
 import org.example.entity.Categoria;
 
 import java.sql.CallableStatement;

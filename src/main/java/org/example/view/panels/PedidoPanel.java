@@ -1,7 +1,7 @@
 package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import org.example.ComboBuilder.Combo;
+import org.example.comboBuilder.Combo;
 import org.example.dao.ProductoDao;
 import org.example.entity.Producto;
 import org.example.view.AppTheme;
