@@ -1,5 +1,6 @@
 package org.example.Clases;
-
+import org.example.Comportamiento.State.EstadoPedido;
+import org.example.Comportamiento.State.PedidoPendiente;
 import org.example.CanalVenta.CanalVenta;
 import org.example.Descuento.Descuento;
 import org.example.Pago.MetodoPago;
@@ -13,15 +14,22 @@ public class Pedido {
     private CanalVenta canalVenta;
     private Descuento descuento;
     private MetodoPago metodoPago;
+    private EstadoPedido estado;
+    
+public Pedido(int id, Cliente cliente, List<DetallePedido> detallePedido,
+              CanalVenta canalVenta, Descuento descuento, MetodoPago metodoPago) {
 
-    public Pedido(int id, Cliente cliente, List<DetallePedido> detallePedido, CanalVenta canalVenta, Descuento descuento, MetodoPago metodoPago){
-        this.id = id;
-        this.cliente = cliente;
-        this.detallePedido = detallePedido;
-        this.canalVenta = canalVenta;
-        this.descuento = descuento;
-        this.metodoPago = metodoPago;
-    }
+    this.id = id;
+    this.cliente = cliente;
+    this.detallePedido = detallePedido;
+    this.canalVenta = canalVenta;
+    this.descuento = descuento;
+    this.metodoPago = metodoPago;
+
+    this.estado = new PedidoPendiente();
+}
+
+  
 
     public int getId() {
         return id;
@@ -70,6 +78,29 @@ public class Pedido {
     public void setMetodoPago(MetodoPago metodoPago) {
         this.metodoPago = metodoPago;
     }
+    public void setEstado(EstadoPedido estado) {
+    this.estado = estado;
+}
+
+public EstadoPedido getEstado() {
+    return estado;
+}
+
+public void iniciarPreparacion() {
+    estado.iniciarPreparacion(this);
+}
+
+public void marcarComoListo() {
+    estado.marcarComoListo(this);
+}
+
+public void entregar() {
+    estado.entregar(this);
+}
+
+public String getNombreEstado() {
+    return estado.getNombre();
+}
 
     @Override
     public String toString() {
