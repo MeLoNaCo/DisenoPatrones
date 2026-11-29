@@ -2,7 +2,7 @@ package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import org.example.comboBuilder.Combo;
-import org.example.dao.ProductoDao;
+import org.example.controller.ProductoController;
 import org.example.entity.Producto;
 import org.example.view.AppTheme;
 import javax.swing.*;
@@ -32,12 +32,12 @@ public class PedidoPanel extends JPanel {
         cargarProductosDesdeBD();
     }
 
-    /** Carga el catálogo con ProductoDao.readAll() sin bloquear el EDT. */
+    /** Carga el catálogo con ProductoController.ProductoListar() sin bloquear el EDT. */
     private void cargarProductosDesdeBD() {
         new SwingWorker<List<Producto>, Void>() {
             @Override
             protected List<Producto> doInBackground() throws Exception {
-                return new ProductoDao().readAll();
+                return new ProductoController().ProductoListar();
             }
 
             @Override

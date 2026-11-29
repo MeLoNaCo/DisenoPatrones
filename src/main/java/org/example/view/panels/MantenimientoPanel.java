@@ -6,10 +6,10 @@ import org.example.comboBuilder.ComboDetalle;
 import org.example.empleadoFactoryMethod.Cargo;
 import org.example.empleadoFactoryMethod.Empleado;
 import org.example.empleadoFactoryMethod.EmpleadoFactory;
-import org.example.dao.CargoDao;
-import org.example.dao.CategoriaDao;
-import org.example.dao.EmpleadoDao;
-import org.example.dao.ProductoDao;
+import org.example.controller.CargoController;
+import org.example.controller.CategoriaController;
+import org.example.controller.EmpleadoController;
+import org.example.controller.ProductoController;
 import org.example.entity.Categoria;
 import org.example.entity.Producto;
 import org.example.view.AppTheme;
@@ -141,10 +141,10 @@ public class MantenimientoPanel extends JPanel {
             @Override
             protected Void doInBackground() {
                 try {
-                    productos = new ProductoDao().readAll();
-                    categorias = new CategoriaDao().readAll();
-                    empleados = new EmpleadoDao().readAll();
-                    cargos = new CargoDao().readAll();
+                    productos = new ProductoController().ProductoListar();
+                    categorias = new CategoriaController().CategoriaListar();
+                    empleados = new EmpleadoController().EmpleadoListar();
+                    cargos = new CargoController().CargoListar();
                 } catch (Exception ex) {
                     error = ex;
                 }
@@ -398,7 +398,7 @@ public class MantenimientoPanel extends JPanel {
                 if (nombre.isEmpty() || cat == null) {
                     throw new IllegalArgumentException("Complete nombre y categoría.");
                 }
-                new ProductoDao().create(new Producto(null, nombre, cat, precio));
+                new ProductoController().ProductoAdicionar(new Producto(null, nombre, cat, precio));
                 cargarDatosDesdeBD();
             } catch (Exception ex) {
                 error("No se pudo registrar el producto: " + ex.getMessage());
@@ -586,7 +586,7 @@ public class MantenimientoPanel extends JPanel {
                             break;
                     }
                 }
-                new ProductoDao().create(builder.build());
+                new ProductoController().ProductoAdicionar(builder.build());
                 cargarDatosDesdeBD();
             } catch (Exception ex) {
                 error("No se pudo registrar el combo: " + ex.getMessage());
@@ -722,7 +722,7 @@ public class MantenimientoPanel extends JPanel {
                 if (nombre.isEmpty() || telefono.isEmpty() || cargo == null) {
                     throw new IllegalArgumentException("Complete nombre, teléfono y cargo.");
                 }
-                new EmpleadoDao().create(EmpleadoFactory.crearEmpleado(0, nombre, telefono, cargo));
+                new EmpleadoController().EmpleadoAdicionar(EmpleadoFactory.crearEmpleado(0, nombre, telefono, cargo));
                 cargarDatosDesdeBD();
             } catch (Exception ex) {
                 error("No se pudo registrar el empleado: " + ex.getMessage());
