@@ -1,47 +1,36 @@
 package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import org.example.controller.MesaController;
+import org.example.entity.Mesa;
 import org.example.view.AppTheme;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.util.List;
 
 public class MesasPanel extends JPanel {
+    private JPanel gridMesas;
+
     public MesasPanel() {
         setLayout(new BorderLayout(20, 0));
         setBackground(AppTheme.BG_MAIN);
         setBorder(new EmptyBorder(16, 20, 16, 20));
 
         initUI();
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                cargarMesas();
+            }
+        });
     }
 
     private void initUI() {
-        // Matriz de 12 Mesas (3x4)
-        JPanel gridMesas = new JPanel(new GridLayout(3, 4, 14, 14));
+        gridMesas = new JPanel(new GridLayout(3, 4, 14, 14));
         gridMesas.setBackground(AppTheme.BG_MAIN);
-
-        String[][] mesasData = {
-            {"Mesa 01", "Libre", "4 personas"},
-            {"Mesa 02", "Ocupada", "4 personas"},
-            {"Mesa 03", "Libre", "2 personas"},
-            {"Mesa 04", "Ocupada", "4 personas"},
-            {"Mesa 05", "Libre", "6 personas"},
-            {"Mesa 06", "Ocupada", "4 personas"},
-            {"Mesa 07", "Libre", "4 personas"},
-            {"Mesa 08", "Libre", "2 personas"},
-            {"Mesa 09", "Ocupada", "8 personas"},
-            {"Mesa 10", "Libre", "4 personas"},
-            {"Mesa 11", "Libre", "4 personas"},
-            {"Mesa 12", "Libre", "6 personas"}
-        };
-
-        for (int i = 0; i < mesasData.length; i++) {
-            boolean isOcupada = mesasData[i][1].equals("Ocupada");
-            boolean isSelected = (i == 3); // Mesa 04 activa
-            JPanel cardMesa = crearMesaCard(mesasData[i][0], mesasData[i][1], mesasData[i][2], isOcupada, isSelected);
-            gridMesas.add(cardMesa);
-        }
-
         add(gridMesas, BorderLayout.CENTER);
 
         // Panel Cobro Lateral
@@ -92,6 +81,44 @@ public class MesasPanel extends JPanel {
 
         panelCobro.add(footerMesa, BorderLayout.SOUTH);
         add(panelCobro, BorderLayout.EAST);
+    }
+
+    private void cargarMesas() {
+        new SwingWorker<List<Mesa>, Void>() {
+            @Override
+            protected List<Mesa> doInBackground() throws Exception {
+                return new MesaController().MesaListarActivas();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    mostrarMesas(get());
+                } catch (Exception ex) {
+                    gridMesas.removeAll();
+                    gridMesas.add(new JLabel("No se pudieron cargar las mesas."));
+                    gridMesas.revalidate();
+                    gridMesas.repaint();
+                }
+            }
+        }.execute();
+    }
+
+    private void mostrarMesas(List<Mesa> mesas) {
+        gridMesas.removeAll();
+        if (mesas.isEmpty()) {
+            gridMesas.add(new JLabel("No hay mesas activas."));
+        } else {
+            for (Mesa m : mesas) {
+                boolean ocupada = !m.estaDisponible();
+                gridMesas.add(crearMesaCard("Mesa " + m.getNumero(),
+                        ocupada ? "Ocupada" : "Libre",
+                        m.getCapacidad() + " personas",
+                        ocupada, false));
+            }
+        }
+        gridMesas.revalidate();
+        gridMesas.repaint();
     }
 
     private JPanel crearMesaCard(String nombre, String estado, String personas, boolean ocupada, boolean selected) {
