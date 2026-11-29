@@ -285,3 +285,247 @@ BEGIN
 END$$
 
 DELIMITER ;
+
+-- ============================================================
+-- mesa
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS mesa (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    numero INT NOT NULL,
+    capacidad INT NOT NULL,
+    idmesero INT NULL,
+    estado VARCHAR(30) NOT NULL DEFAULT 'LIBRE',
+    PRIMARY KEY (id),
+    CONSTRAINT fk_mesa_empleado FOREIGN KEY (idmesero) REFERENCES empleado(id)
+);
+
+DELIMITER $$
+
+CREATE PROCEDURE sp_mesa_insertar(IN p_numero INT, IN p_capacidad INT,
+                                  IN p_idmesero INT, IN p_estado VARCHAR(30))
+BEGIN
+    INSERT INTO mesa (numero, capacidad, idmesero, estado)
+    VALUES (p_numero, p_capacidad, p_idmesero, p_estado);
+END$$
+
+CREATE PROCEDURE sp_mesa_actualizar(IN p_id BIGINT, IN p_numero INT, IN p_capacidad INT,
+                                    IN p_idmesero INT, IN p_estado VARCHAR(30))
+BEGIN
+    UPDATE mesa SET numero = p_numero, capacidad = p_capacidad, idmesero = p_idmesero, estado = p_estado
+    WHERE id = p_id;
+END$$
+
+CREATE PROCEDURE sp_mesa_eliminar(IN p_id BIGINT)
+BEGIN
+    DELETE FROM mesa WHERE id = p_id;
+END$$
+
+CREATE PROCEDURE sp_mesa_buscar(IN p_id BIGINT)
+BEGIN
+    SELECT id, numero, capacidad, idmesero, estado FROM mesa WHERE id = p_id;
+END$$
+
+CREATE PROCEDURE sp_mesa_listar()
+BEGIN
+    SELECT id, numero, capacidad, idmesero, estado FROM mesa ORDER BY id;
+END$$
+
+DELIMITER ;
+
+-- ============================================================
+-- BLOQUE NUEVO: MESAS (activa, idempleado, crear/reactivar, asignar)
+-- Ejecutar solo este bloque.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS mesa (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    numero INT NOT NULL,
+    capacidad INT NOT NULL DEFAULT 4,
+    idempleado INT NULL,
+    activa TINYINT(1) NOT NULL DEFAULT 1,
+    estado VARCHAR(30) NOT NULL DEFAULT 'LIBRE',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_mesa_numero (numero),
+    CONSTRAINT fk_mesa_idempleado FOREIGN KEY (idempleado) REFERENCES empleado(id)
+);
+
+DROP PROCEDURE IF EXISTS sp_mesa_insertar;
+DROP PROCEDURE IF EXISTS sp_mesa_actualizar;
+DROP PROCEDURE IF EXISTS sp_mesa_eliminar;
+DROP PROCEDURE IF EXISTS sp_mesa_buscar;
+DROP PROCEDURE IF EXISTS sp_mesa_listar;
+DROP PROCEDURE IF EXISTS sp_mesa_crear_o_reactivar;
+DROP PROCEDURE IF EXISTS sp_mesa_desactivar;
+DROP PROCEDURE IF EXISTS sp_mesa_asignar_mesero;
+DROP PROCEDURE IF EXISTS sp_mesa_listar_activas;
+DROP PROCEDURE IF EXISTS sp_mesa_migrar;
+
+DELIMITER $$
+
+CREATE PROCEDURE sp_mesa_migrar()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mesa' AND COLUMN_NAME = 'activa') THEN
+        ALTER TABLE mesa ADD COLUMN activa TINYINT(1) NOT NULL DEFAULT 1;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mesa' AND COLUMN_NAME = 'idempleado') THEN
+        ALTER TABLE mesa ADD COLUMN idempleado INT NULL;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mesa' AND COLUMN_NAME = 'estado') THEN
+        ALTER TABLE mesa ADD COLUMN estado VARCHAR(30) NOT NULL DEFAULT 'LIBRE';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM information_schema.COLUMNS
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mesa' AND COLUMN_NAME = 'idmesero') THEN
+        UPDATE mesa SET idempleado = idmesero WHERE idempleado IS NULL;
+    END IF;
+
+    UPDATE mesa m
+    LEFT JOIN empleado e ON m.idempleado = e.id
+    SET m.idempleado = NULL
+    WHERE m.idempleado IS NOT NULL AND e.id IS NULL;
+
+    IF NOT EXISTS (SELECT 1 FROM information_schema.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mesa' AND INDEX_NAME = 'uk_mesa_numero') THEN
+        ALTER TABLE mesa ADD UNIQUE KEY uk_mesa_numero (numero);
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+                   WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'mesa' AND CONSTRAINT_NAME = 'fk_mesa_idempleado') THEN
+        ALTER TABLE mesa ADD CONSTRAINT fk_mesa_idempleado FOREIGN KEY (idempleado) REFERENCES empleado(id);
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+               WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'mesa' AND CONSTRAINT_NAME = 'fk_mesa_empleado') THEN
+        ALTER TABLE mesa DROP FOREIGN KEY fk_mesa_empleado;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM information_schema.COLUMNS
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mesa' AND COLUMN_NAME = 'idmesero') THEN
+        ALTER TABLE mesa DROP COLUMN idmesero;
+    END IF;
+END$$
+
+DELIMITER ;
+
+CALL sp_mesa_migrar();
+DROP PROCEDURE sp_mesa_migrar;
+
+DELIMITER $$
+
+CREATE PROCEDURE sp_mesa_crear_o_reactivar(IN p_capacidad INT)
+BEGIN
+    DECLARE v_id BIGINT DEFAULT NULL;
+    DECLARE v_numero INT DEFAULT NULL;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    SELECT id, numero INTO v_id, v_numero
+    FROM mesa
+    WHERE activa = 0
+    ORDER BY numero ASC
+    LIMIT 1
+    FOR UPDATE;
+
+    IF v_id IS NOT NULL THEN
+        UPDATE mesa
+        SET activa = 1, idempleado = NULL, estado = 'LIBRE'
+        WHERE id = v_id;
+    ELSE
+        SELECT numero INTO v_numero
+        FROM mesa
+        ORDER BY numero DESC
+        LIMIT 1
+        FOR UPDATE;
+
+        IF v_numero IS NULL THEN
+            SET v_numero = 1;
+        ELSE
+            SET v_numero = v_numero + 1;
+        END IF;
+
+        INSERT INTO mesa (numero, capacidad, idempleado, activa, estado)
+        VALUES (v_numero, IF(p_capacidad IS NULL OR p_capacidad <= 0, 4, p_capacidad), NULL, 1, 'LIBRE');
+
+        SET v_id = LAST_INSERT_ID();
+    END IF;
+
+    COMMIT;
+
+    SELECT id, numero, capacidad, idempleado, activa, estado
+    FROM mesa
+    WHERE id = v_id;
+END$$
+
+CREATE PROCEDURE sp_mesa_desactivar(IN p_id BIGINT)
+BEGIN
+    UPDATE mesa SET activa = 0, idempleado = NULL, estado = 'LIBRE' WHERE id = p_id;
+END$$
+
+CREATE PROCEDURE sp_mesa_asignar_mesero(IN p_idmesa BIGINT, IN p_idempleado INT)
+BEGIN
+    DECLARE v_activa TINYINT DEFAULT NULL;
+    DECLARE v_cargo VARCHAR(50) DEFAULT NULL;
+
+    SELECT activa INTO v_activa FROM mesa WHERE id = p_idmesa;
+
+    IF v_activa IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La mesa no existe.';
+    END IF;
+
+    IF v_activa = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La mesa está inactiva.';
+    END IF;
+
+    SELECT c.nombre INTO v_cargo
+    FROM empleado e
+    INNER JOIN cargo c ON e.idcargo = c.id
+    WHERE e.id = p_idempleado;
+
+    IF v_cargo IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El empleado no existe.';
+    END IF;
+
+    IF LOWER(TRIM(v_cargo)) <> 'mesero' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El empleado no tiene cargo de mesero.';
+    END IF;
+
+    UPDATE mesa SET idempleado = p_idempleado WHERE id = p_idmesa;
+END$$
+
+CREATE PROCEDURE sp_mesa_actualizar(IN p_id BIGINT, IN p_capacidad INT, IN p_estado VARCHAR(30))
+BEGIN
+    UPDATE mesa SET capacidad = p_capacidad, estado = p_estado WHERE id = p_id;
+END$$
+
+CREATE PROCEDURE sp_mesa_buscar(IN p_id BIGINT)
+BEGIN
+    SELECT id, numero, capacidad, idempleado, activa, estado FROM mesa WHERE id = p_id;
+END$$
+
+CREATE PROCEDURE sp_mesa_listar()
+BEGIN
+    SELECT id, numero, capacidad, idempleado, activa, estado FROM mesa ORDER BY numero;
+END$$
+
+CREATE PROCEDURE sp_mesa_listar_activas()
+BEGIN
+    SELECT id, numero, capacidad, idempleado, activa, estado FROM mesa WHERE activa = 1 ORDER BY numero;
+END$$
+
+CREATE PROCEDURE sp_mesa_eliminar(IN p_id BIGINT)
+BEGIN
+    CALL sp_mesa_desactivar(p_id);
+END$$
+
+DELIMITER ;

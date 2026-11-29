@@ -9,8 +9,10 @@ import org.example.empleadoFactoryMethod.EmpleadoFactory;
 import org.example.controller.CargoController;
 import org.example.controller.CategoriaController;
 import org.example.controller.EmpleadoController;
+import org.example.controller.MesaController;
 import org.example.controller.ProductoController;
 import org.example.entity.Categoria;
+import org.example.entity.Mesa;
 import org.example.entity.Producto;
 import org.example.view.AppTheme;
 
@@ -39,15 +41,17 @@ public class MantenimientoPanel extends JPanel {
     private List<Empleado> empleados = new ArrayList<>();
     private List<Categoria> categorias = new ArrayList<>();
     private List<Cargo> cargos = new ArrayList<>();
-    private final List<String[]> mesas = new ArrayList<>();
+    private List<Mesa> mesas = new ArrayList<>();
     private final List<String[]> inventario = new ArrayList<>();
+    private JButton btnDesactivarMesa;
+    private JButton btnAsignarMesero;
+    private JComboBox<Empleado> cbEmpleadosMesero;
 
     public MantenimientoPanel() {
         setLayout(new BorderLayout(0, 14));
         setBackground(AppTheme.BG_MAIN);
         setBorder(new EmptyBorder(16, 20, 16, 20));
 
-        cargarMesasDemo();
         cargarInventarioDemo();
         initUI();
         cargarDatosDesdeBD();
@@ -89,8 +93,37 @@ public class MantenimientoPanel extends JPanel {
         btnAccion.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnAccion.putClientProperty(FlatClientProperties.STYLE,
                 "arc: 8; background: #ea580c; foreground: #ffffff; hoverBackground: #c2410c; borderWidth: 0;");
-        btnAccion.addActionListener(e -> mostrarFormulario(null));
+        btnAccion.addActionListener(e -> {
+            if ("Mesas".equals(tabActiva)) {
+                crearMesa();
+            } else {
+                mostrarFormulario(null);
+            }
+        });
         acciones.add(btnAccion);
+
+        btnDesactivarMesa = botonSecundario("Desactivar");
+        btnDesactivarMesa.addActionListener(e -> desactivarMesa());
+        acciones.add(btnDesactivarMesa);
+
+        cbEmpleadosMesero = new JComboBox<>();
+        cbEmpleadosMesero.setPreferredSize(new Dimension(180, 34));
+        cbEmpleadosMesero.setFont(AppTheme.FONT_REGULAR);
+        cbEmpleadosMesero.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> l, Object value, int index, boolean sel, boolean focus) {
+                super.getListCellRendererComponent(l, value, index, sel, focus);
+                if (value instanceof Empleado) {
+                    setText(((Empleado) value).getNombre());
+                }
+                return this;
+            }
+        });
+        acciones.add(cbEmpleadosMesero);
+
+        btnAsignarMesero = botonSecundario("Asignar mesero");
+        btnAsignarMesero.addActionListener(e -> asignarMesero());
+        acciones.add(btnAsignarMesero);
 
         header.add(acciones, BorderLayout.EAST);
 
@@ -145,6 +178,7 @@ public class MantenimientoPanel extends JPanel {
                     categorias = new CategoriaController().CategoriaListar();
                     empleados = new EmpleadoController().EmpleadoListar();
                     cargos = new CargoController().CargoListar();
+                    mesas = new MesaController().MesaListar();
                 } catch (Exception ex) {
                     error = ex;
                 }
@@ -160,25 +194,21 @@ public class MantenimientoPanel extends JPanel {
                 } else {
                     lblEstado.setText(" ");
                 }
+                actualizarSelectorMeseros();
                 mostrarTab(tabActiva);
             }
         }.execute();
     }
 
-    private void cargarMesasDemo() {
-        mesas.clear();
-        mesas.add(new String[]{"Mesa 01", "4", "Libre"});
-        mesas.add(new String[]{"Mesa 02", "4", "Ocupada"});
-        mesas.add(new String[]{"Mesa 03", "2", "Libre"});
-        mesas.add(new String[]{"Mesa 04", "4", "Ocupada"});
-        mesas.add(new String[]{"Mesa 05", "6", "Libre"});
-        mesas.add(new String[]{"Mesa 06", "4", "Ocupada"});
-        mesas.add(new String[]{"Mesa 07", "4", "Libre"});
-        mesas.add(new String[]{"Mesa 08", "2", "Libre"});
-        mesas.add(new String[]{"Mesa 09", "8", "Ocupada"});
-        mesas.add(new String[]{"Mesa 10", "4", "Libre"});
-        mesas.add(new String[]{"Mesa 11", "4", "Libre"});
-        mesas.add(new String[]{"Mesa 12", "6", "Libre"});
+    private void actualizarSelectorMeseros() {
+        DefaultComboBoxModel<Empleado> model = new DefaultComboBoxModel<>();
+        for (Empleado e : empleados) {
+            String cargo = e.getCargo() != null ? e.getCargo().getNombre() : null;
+            if (cargo != null && "mesero".equalsIgnoreCase(cargo.trim())) {
+                model.addElement(e);
+            }
+        }
+        cbEmpleadosMesero.setModel(model);
     }
 
     private void cargarInventarioDemo() {
@@ -243,13 +273,17 @@ public class MantenimientoPanel extends JPanel {
 
     private void actualizarBotonAccion() {
         boolean esProductos = "Productos".equals(tabActiva);
+        boolean esMesas = "Mesas".equals(tabActiva);
         btnCombo.setVisible(esProductos);
+        btnDesactivarMesa.setVisible(esMesas);
+        cbEmpleadosMesero.setVisible(esMesas);
+        btnAsignarMesero.setVisible(esMesas);
         switch (tabActiva) {
             case "Productos":
                 btnAccion.setText("+ Nuevo Producto");
                 break;
             case "Mesas":
-                btnAccion.setText("+ Nueva Mesa");
+                btnAccion.setText("Crear Mesa");
                 break;
             case "Inventario":
                 btnAccion.setText("+ Nuevo Insumo");
@@ -267,12 +301,16 @@ public class MantenimientoPanel extends JPanel {
                 model = modeloProductos();
                 break;
             case "Mesas":
-                model = new DefaultTableModel(new Object[]{"Mesa", "Capacidad", "Estado"}, 0) {
+                model = new DefaultTableModel(new Object[]{"Nombre", "Estado", "Mesero asignado"}, 0) {
                     @Override
                     public boolean isCellEditable(int r, int c) { return false; }
                 };
-                for (String[] m : mesas) {
-                    model.addRow(m);
+                for (Mesa m : mesas) {
+                    model.addRow(new Object[]{
+                            "Mesa " + m.getNumero(),
+                            m.isActiva() ? "Activa" : "Inactiva",
+                            m.getMesero() != null ? m.getMesero().getNombre() : ""
+                    });
                 }
                 break;
             case "Inventario":
@@ -344,9 +382,6 @@ public class MantenimientoPanel extends JPanel {
         if ("Combo".equals(tipo)) {
             titulo = "Registrar Combo";
             form = formularioCombo();
-        } else if ("Mesas".equals(tabActiva)) {
-            titulo = "Registrar Mesa";
-            form = formularioMesa();
         } else if ("Inventario".equals(tabActiva)) {
             titulo = "Registrar Insumo";
             form = formularioInventario();
@@ -731,28 +766,62 @@ public class MantenimientoPanel extends JPanel {
         return form;
     }
 
-    private JPanel formularioMesa() {
-        JTextField txtNombre = campo();
-        JTextField txtCapacidad = campo();
-        JComboBox<String> cbEstado = new JComboBox<>(new String[]{"Libre", "Ocupada"});
-        cbEstado.setPreferredSize(new Dimension(300, 30));
+    private void crearMesa() {
+        try {
+            new MesaController().MesaCrear(4);
+            cargarDatosDesdeBD();
+        } catch (Exception ex) {
+            error("No se pudo crear o reactivar la mesa: " + ex.getMessage());
+        }
+    }
 
-        JPanel form = formularioBase();
-        form.add(fila("Mesa", txtNombre));
-        form.add(fila("Capacidad", txtCapacidad));
-        form.add(fila("Estado", cbEstado));
-        form.add(fila("Aviso", etiqueta("Sin DAO/tabla de mesas: se agrega solo en memoria.")));
-        form.add(botonesFormulario(() -> {
-            String nombre = txtNombre.getText().trim();
-            String capacidad = txtCapacidad.getText().trim();
-            if (nombre.isEmpty() || capacidad.isEmpty()) {
-                error("Complete el nombre y la capacidad de la mesa.");
-                return;
-            }
-            mesas.add(new String[]{nombre, capacidad, (String) cbEstado.getSelectedItem()});
-            mostrarTab("Mesas");
-        }));
-        return form;
+    private void desactivarMesa() {
+        Mesa mesa = mesaSeleccionada();
+        if (mesa == null) {
+            error("Seleccione una mesa.");
+            return;
+        }
+        try {
+            new MesaController().MesaDesactivar(mesa);
+            cargarDatosDesdeBD();
+        } catch (Exception ex) {
+            error("No se pudo desactivar la mesa: " + ex.getMessage());
+        }
+    }
+
+    private void asignarMesero() {
+        Mesa mesa = mesaSeleccionada();
+        Empleado empleado = (Empleado) cbEmpleadosMesero.getSelectedItem();
+        if (mesa == null) {
+            error("Seleccione una mesa.");
+            return;
+        }
+        if (empleado == null) {
+            error("Seleccione un mesero.");
+            return;
+        }
+        try {
+            new MesaController().MesaAsignarMesero(mesa, empleado);
+            cargarDatosDesdeBD();
+        } catch (Exception ex) {
+            error("No se pudo asignar el mesero: " + ex.getMessage());
+        }
+    }
+
+    private Mesa mesaSeleccionada() {
+        JTable table = (JTable) tableScroll.getViewport().getView();
+        if (table == null) {
+            return null;
+        }
+        int fila = table.getSelectedRow();
+        if (fila < 0) {
+            return null;
+        }
+        int modelo = table.convertRowIndexToModel(fila);
+        if (modelo < 0 || modelo >= mesas.size()) {
+            return null;
+        }
+        return mesas.get(modelo);
     }
 
     private JPanel formularioInventario() {

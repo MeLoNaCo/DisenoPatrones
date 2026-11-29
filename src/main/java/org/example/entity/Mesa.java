@@ -8,6 +8,7 @@ public class Mesa {
     private final int capacidad;
     private Empleado mesero;        // quien la atiende
     private EstadoMesa estado;
+    private boolean activa;
 
     public Mesa(Long id, int numero, int capacidad) {
         if (capacidad <= 0) throw new IllegalArgumentException("Capacidad inválida");
@@ -15,6 +16,7 @@ public class Mesa {
         this.numero = numero;
         this.capacidad = capacidad;
         this.estado = EstadoMesa.LIBRE;
+        this.activa = true;
     }
 
     public boolean admite(int personas) {
@@ -55,5 +57,13 @@ public class Mesa {
 
     public void setEstado(EstadoMesa estado) {
         this.estado = estado;
+    }
+
+    public boolean isActiva() {
+        return activa;
+    }
+
+    public void setActiva(boolean activa) {
+        this.activa = activa;
     }
 }
