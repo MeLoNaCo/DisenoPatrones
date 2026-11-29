@@ -529,3 +529,93 @@ BEGIN
 END$$
 
 DELIMITER ;
+
+-- ============================================================
+-- BLOQUE NUEVO: PEDIDO (sin cliente, con mesa de destino)
+-- Ejecutar solo este bloque.
+-- ============================================================
+
+DROP PROCEDURE IF EXISTS sp_pedido_migrar;
+
+DELIMITER $$
+
+CREATE PROCEDURE sp_pedido_migrar()
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+               WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'pedido'
+                 AND CONSTRAINT_NAME = 'fk_pedido_cliente') THEN
+        ALTER TABLE pedido DROP FOREIGN KEY fk_pedido_cliente;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM information_schema.COLUMNS
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pedido' AND COLUMN_NAME = 'idcliente') THEN
+        ALTER TABLE pedido DROP COLUMN idcliente;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pedido' AND COLUMN_NAME = 'idmesa') THEN
+        ALTER TABLE pedido ADD COLUMN idmesa BIGINT NULL;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+                   WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'pedido'
+                     AND CONSTRAINT_NAME = 'fk_pedido_mesa') THEN
+        ALTER TABLE pedido ADD CONSTRAINT fk_pedido_mesa FOREIGN KEY (idmesa) REFERENCES mesa(id);
+    END IF;
+END$$
+
+DELIMITER ;
+
+CALL sp_pedido_migrar();
+DROP PROCEDURE sp_pedido_migrar;
+
+DROP PROCEDURE IF EXISTS sp_pedido_insertar;
+DROP PROCEDURE IF EXISTS sp_pedido_actualizar;
+DROP PROCEDURE IF EXISTS sp_pedido_buscar;
+DROP PROCEDURE IF EXISTS sp_pedido_listar;
+
+DELIMITER $$
+
+CREATE PROCEDURE sp_pedido_insertar(IN p_idmesa BIGINT, IN p_canal VARCHAR(20), IN p_descuento VARCHAR(50),
+                                    IN p_metodo_pago VARCHAR(20), OUT p_id INT)
+BEGIN
+    IF p_idmesa IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM mesa WHERE id = p_idmesa AND activa = 1) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La mesa indicada no existe o está inactiva.';
+        END IF;
+    END IF;
+
+    INSERT INTO pedido (idmesa, canal, descuento, metodo_pago)
+    VALUES (p_idmesa, p_canal, p_descuento, p_metodo_pago);
+    SET p_id = LAST_INSERT_ID();
+END$$
+
+CREATE PROCEDURE sp_pedido_actualizar(IN p_id INT, IN p_idmesa BIGINT, IN p_canal VARCHAR(20),
+                                      IN p_descuento VARCHAR(50), IN p_metodo_pago VARCHAR(20))
+BEGIN
+    IF p_idmesa IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM mesa WHERE id = p_idmesa AND activa = 1) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La mesa indicada no existe o está inactiva.';
+        END IF;
+    END IF;
+
+    UPDATE pedido SET idmesa = p_idmesa, canal = p_canal, descuento = p_descuento, metodo_pago = p_metodo_pago
+    WHERE id = p_id;
+    DELETE FROM detalle_pedido WHERE idpedido = p_id;
+END$$
+
+CREATE PROCEDURE sp_pedido_buscar(IN p_id INT)
+BEGIN
+    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.descuento, p.metodo_pago
+    FROM pedido p LEFT JOIN mesa m ON p.idmesa = m.id
+    WHERE p.id = p_id;
+END$$
+
+CREATE PROCEDURE sp_pedido_listar()
+BEGIN
+    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.descuento, p.metodo_pago
+    FROM pedido p LEFT JOIN mesa m ON p.idmesa = m.id
+    ORDER BY p.id;
+END$$
+
+DELIMITER ;
