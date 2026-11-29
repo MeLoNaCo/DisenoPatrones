@@ -7,16 +7,24 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
 import java.awt.*;
 
+/**
+ * Ventana Principal de RestoApp POS.
+ * Incluye la Top Navbar con "Sucursales" en la primera posición
+ * e inicializa el CardLayout con Sucursales como vista inicial.
+ */
 public class MainFrame extends JFrame {
     private CardLayout cardLayout;
     private JPanel contentPanel;
     private JButton[] navButtons;
+    private JLabel userInfoLabel;
+
+    // Lista oficial de pestañas con "Sucursales" primero
     private final String[] tabs = {
-        "Pedido", "Mesas", "Cocina", "Inventario", "Recoger productos", "Mantenimiento", "Reportes"
+        "Sucursales", "Pedido", "Mesas", "Cocina", "Inventario", "Recoger productos", "Mantenimiento", "Reportes"
     };
 
     public MainFrame() {
-        setTitle("RestoApp - Sistema POS Gastronómico (FlatLaf)");
+        setTitle("RestoApp - Sistema POS Gastronómico");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1380, 860);
         setMinimumSize(new Dimension(1120, 720));
@@ -29,23 +37,26 @@ public class MainFrame extends JFrame {
     private void initUI() {
         setLayout(new BorderLayout());
 
-        // TOP NAVBAR
+        // ==========================================
+        // 1. TOP NAVBAR
+        // ==========================================
         JPanel navbarPanel = new JPanel(new BorderLayout());
         navbarPanel.setBackground(Color.WHITE);
         navbarPanel.setBorder(new MatteBorder(0, 0, 1, 0, AppTheme.BORDER));
         navbarPanel.setPreferredSize(new Dimension(getWidth(), 56));
 
-        // Logo + Botones
-        JPanel leftNav = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 10));
+        // Lado Izquierdo: Icono/Logo + Botones de Navegación
+        JPanel leftNav = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 10));
         leftNav.setBackground(Color.WHITE);
 
-        // Logo naranja cuadrado estilizado con FlatLaf arc
+        // Logo RestoApp
         JLabel logoBox = new JLabel(" RestoApp ");
         logoBox.setFont(AppTheme.FONT_LOGO);
         logoBox.setForeground(AppTheme.TEXT_MAIN);
-        logoBox.setBorder(new EmptyBorder(0, 12, 0, 16));
+        logoBox.setBorder(new EmptyBorder(0, 10, 0, 14));
         leftNav.add(logoBox);
 
+        // Generar botones de pestañas
         navButtons = new JButton[tabs.length];
         for (int i = 0; i < tabs.length; i++) {
             final String tabName = tabs[i];
@@ -53,33 +64,41 @@ public class MainFrame extends JFrame {
             btn.setFont(AppTheme.FONT_BOLD);
             btn.setFocusPainted(false);
             btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+            // Estilos FlatLaf / Swing estándar
             btn.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_BORDERLESS);
             btn.putClientProperty("JButton.buttonType", "roundRect");
-            
+
             final int index = i;
-            btn.addActionListener(e -> switchTab(tabName, index));
+            btn.addActionListener(e -> cambiarPestaña(tabName, index));
             navButtons[i] = btn;
             leftNav.add(btn);
         }
         navbarPanel.add(leftNav, BorderLayout.WEST);
 
-        // Sucursal y cajero
-        JPanel rightInfo = new JPanel(new FlowLayout(FlowLayout.RIGHT, 16, 16));
+        // Lado Derecho: Sucursal activa y cajero en turno
+        JPanel rightInfo = new JPanel(new FlowLayout(FlowLayout.RIGHT, 16, 17));
         rightInfo.setBackground(Color.WHITE);
-        JLabel userInfo = new JLabel("Sucursal Centro  |  Carlos M.");
-        userInfo.setFont(AppTheme.FONT_REGULAR);
-        userInfo.setForeground(AppTheme.TEXT_MUTED);
-        rightInfo.add(userInfo);
+
+        userInfoLabel = new JLabel("Sucursal actual: Centro  |  Carlos M.");
+        userInfoLabel.setFont(AppTheme.FONT_REGULAR);
+        userInfoLabel.setForeground(AppTheme.TEXT_MUTED);
+        rightInfo.add(userInfoLabel);
         navbarPanel.add(rightInfo, BorderLayout.EAST);
 
         add(navbarPanel, BorderLayout.NORTH);
 
-        // CardLayout Multi-pantalla
+        // ==========================================
+        // 2. CONTENEDOR MULTI-VISTA (CardLayout)
+        // ==========================================
         cardLayout = new CardLayout();
         contentPanel = new JPanel(cardLayout);
         contentPanel.setBackground(AppTheme.BG_MAIN);
 
-        // Registrar las 7 pantallas
+        // Pestaña 0: Sucursales (inicia primero)
+        contentPanel.add(new SucursalesPanel(this), "Sucursales");
+
+        // Pestañas restantes (vistas de la app)
         contentPanel.add(new PedidoPanel(), "Pedido");
         contentPanel.add(new MesasPanel(), "Mesas");
         contentPanel.add(new CocinaPanel(), "Cocina");
@@ -90,30 +109,46 @@ public class MainFrame extends JFrame {
 
         add(contentPanel, BorderLayout.CENTER);
 
-        updateNavButtonStyles(0);
+        // Activar la pestaña 0 ("Sucursales") al iniciar
+        cambiarPestaña("Sucursales", 0);
     }
 
-    private void switchTab(String name, int index) {
-        cardLayout.show(contentPanel, name);
-        updateNavButtonStyles(index);
+    /**
+     * Conmuta entre vistas y actualiza el estilo de la pestaña activa en la navbar
+     */
+    public void cambiarPestaña(String tabName, int index) {
+        cardLayout.show(contentPanel, tabName);
+        actualizarEstiloBotonesNav(index);
     }
 
-    private void updateNavButtonStyles(int activeIndex) {
+    private void actualizarEstiloBotonesNav(int activeIndex) {
         for (int i = 0; i < navButtons.length; i++) {
             if (i == activeIndex) {
+                // Pestaña Activa: Fondo slate oscuro #1e293b, texto blanco
                 navButtons[i].setBackground(AppTheme.SECONDARY);
                 navButtons[i].setForeground(Color.WHITE);
-                navButtons[i].putClientProperty(FlatClientProperties.STYLE, "arc: 8; background: #1e293b; foreground: #ffffff;");
+                navButtons[i].putClientProperty(FlatClientProperties.STYLE, 
+                    "arc: 8; background: #1e293b; foreground: #ffffff; borderWidth: 0;");
             } else {
+                // Pestañas Inactivas: Fondo blanco, borde suave #e2e8f0, texto oscuro
                 navButtons[i].setBackground(Color.WHITE);
                 navButtons[i].setForeground(AppTheme.TEXT_MAIN);
-                navButtons[i].putClientProperty(FlatClientProperties.STYLE, "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0;");
+                navButtons[i].putClientProperty(FlatClientProperties.STYLE, 
+                    "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0; borderWidth: 1;");
             }
         }
     }
 
+    /**
+     * Actualiza el indicador superior cuando se selecciona una nueva sucursal
+     */
+    public void actualizarSucursalActiva(String nombreSucursal) {
+        String limpio = nombreSucursal.replace("Sucursal ", "");
+        userInfoLabel.setText("Sucursal actual: " + limpio + "  |  Carlos M.");
+    }
+
     public static void main(String[] args) {
-        // Inicializar FlatLaf antes de arrancar los componentes Swing
+        // Inicializar FlatLaf (si está disponible en classpath)
         AppTheme.setupFlatLaf();
 
         SwingUtilities.invokeLater(() -> {
