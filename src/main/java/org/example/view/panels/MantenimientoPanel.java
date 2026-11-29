@@ -2,6 +2,7 @@ package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import org.example.ComboBuilder.ComboBuilder;
+import org.example.ComboBuilder.ComboDetalle;
 import org.example.EmpleadoFactoryMethod.Cargo;
 import org.example.EmpleadoFactoryMethod.Empleado;
 import org.example.EmpleadoFactoryMethod.EmpleadoFactory;
@@ -19,6 +20,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -368,7 +370,13 @@ public class MantenimientoPanel extends JPanel {
         card.add(lblTitulo, BorderLayout.NORTH);
         card.add(form, BorderLayout.CENTER);
 
-        formContainer.add(card, BorderLayout.NORTH);
+        JScrollPane scrollForm = new JScrollPane(card);
+        scrollForm.setBorder(BorderFactory.createEmptyBorder());
+        scrollForm.getViewport().setBackground(AppTheme.BG_MAIN);
+        scrollForm.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+
+        formContainer.removeAll();
+        formContainer.add(scrollForm, BorderLayout.CENTER);
         formContainer.revalidate();
         formContainer.repaint();
         bottomLayout.show(bottomPanel, "form");
@@ -403,67 +411,179 @@ public class MantenimientoPanel extends JPanel {
     private JPanel formularioCombo() {
         JTextField txtNombre = campo();
         JComboBox<Categoria> cbCategoria = comboBoxCategorias();
+        cbCategoria.setPreferredSize(new Dimension(750, 75));
+        cbCategoria.setFont(AppTheme.FONT_REGULAR.deriveFont(16f));
         JTextField txtPrecio = campo();
 
-        DefaultListModel<Producto> modelo = new DefaultListModel<>();
+        DefaultComboBoxModel<Producto> modeloDisponibles = new DefaultComboBoxModel<>();
         for (Producto p : productos) {
             if (!(p instanceof org.example.ComboBuilder.Combo)) {
-                modelo.addElement(p);
+                modeloDisponibles.addElement(p);
             }
         }
-        JList<Producto> lista = new JList<>(modelo);
-        lista.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        lista.setVisibleRowCount(6);
-        lista.setFont(AppTheme.FONT_REGULAR);
-        lista.setCellRenderer(new DefaultListCellRenderer() {
+        JComboBox<Producto> cbProducto = new JComboBox<>(modeloDisponibles);
+        cbProducto.setPreferredSize(new Dimension(750, 75));
+        cbProducto.setFont(AppTheme.FONT_REGULAR.deriveFont(16f));
+        cbProducto.setRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> l, Object value, int index, boolean sel, boolean focus) {
                 super.getListCellRendererComponent(l, value, index, sel, focus);
                 if (value instanceof Producto) {
                     Producto p = (Producto) value;
-                    setText(p.getNombre() + "  ·  " + String.format("$%.2f", p.getPrecio()));
+                    setText(p.getNombre() + "  ·  " + String.format("$%.2f", p.getPrecio()) + "  ·  " + grupoCategoria(p));
                 }
                 return this;
             }
         });
-        JScrollPane scrollLista = new JScrollPane(lista);
-        scrollLista.setPreferredSize(new Dimension(300, 140));
+
+        JLabel lblCatProducto = etiqueta("Categoría: —");
+        lblCatProducto.setFont(AppTheme.FONT_BOLD);
+        JSpinner spCantidad = new JSpinner(new SpinnerNumberModel(1, 1, 99, 1));
+        spCantidad.setPreferredSize(new Dimension(110, 44));
+        spCantidad.setFont(AppTheme.FONT_REGULAR.deriveFont(15f));
+
+        List<ComboDetalle> agregados = new ArrayList<>();
+        DefaultListModel<ComboDetalle> modeloAgregados = new DefaultListModel<>();
+        JList<ComboDetalle> listaAgregados = new JList<>(modeloAgregados);
+        listaAgregados.setFont(AppTheme.FONT_REGULAR);
+        listaAgregados.setCellRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> l, Object value, int index, boolean sel, boolean focus) {
+                super.getListCellRendererComponent(l, value, index, sel, focus);
+                if (value instanceof ComboDetalle) {
+                    ComboDetalle d = (ComboDetalle) value;
+                    setText(d.getCantidad() + "x " + d.getProducto().getNombre() + "  ·  " + grupoCategoria(d.getProducto()));
+                }
+                return this;
+            }
+        });
+        JScrollPane scrollAgregados = new JScrollPane(listaAgregados);
+        scrollAgregados.setPreferredSize(new Dimension(0, 180));
+
+        JPanel resumen = new JPanel();
+        resumen.setLayout(new BoxLayout(resumen, BoxLayout.Y_AXIS));
+        resumen.setBackground(Color.WHITE);
+
+        Runnable actualizarCat = () -> {
+            Producto p = (Producto) cbProducto.getSelectedItem();
+            if (p == null) {
+                lblCatProducto.setText("Categoría: —");
+                lblCatProducto.setForeground(AppTheme.TEXT_MUTED);
+            } else {
+                String grupo = grupoCategoria(p);
+                lblCatProducto.setText("Categoría: " + grupo);
+                lblCatProducto.setForeground(colorGrupo(grupo));
+            }
+        };
+        cbProducto.addActionListener(e -> actualizarCat.run());
+
+        JButton btnAgregar = botonSecundario("+ Añadir");
+        btnAgregar.addActionListener(e -> {
+            Producto p = (Producto) cbProducto.getSelectedItem();
+            if (p == null) {
+                error("No hay productos disponibles para agregar.");
+                return;
+            }
+            int cantidad = (Integer) spCantidad.getValue();
+            int idx = indiceProducto(agregados, p);
+            if (idx >= 0) {
+                // combo_detalle tiene PK (idcombo, idproducto): acumulamos la cantidad
+                ComboDetalle fusionado = new ComboDetalle(p, agregados.get(idx).getCantidad() + cantidad);
+                agregados.set(idx, fusionado);
+                modeloAgregados.set(idx, fusionado);
+            } else {
+                ComboDetalle d = new ComboDetalle(p, cantidad);
+                agregados.add(d);
+                modeloAgregados.addElement(d);
+            }
+            actualizarResumen(resumen, agregados);
+            spCantidad.setValue(1);
+        });
+
+        JButton btnQuitar = botonSecundario("Quitar seleccionado");
+        btnQuitar.addActionListener(e -> {
+            int idx = listaAgregados.getSelectedIndex();
+            if (idx >= 0) {
+                agregados.remove(idx);
+                modeloAgregados.remove(idx);
+                actualizarResumen(resumen, agregados);
+            }
+        });
+
+        JPanel izq = new JPanel(new BorderLayout(0, 8));
+        izq.setBackground(Color.WHITE);
+        JLabel tIzq = new JLabel("Productos agregados al combo");
+        tIzq.setFont(AppTheme.FONT_BOLD);
+        tIzq.setForeground(AppTheme.TEXT_MAIN);
+        izq.add(tIzq, BorderLayout.NORTH);
+        izq.add(scrollAgregados, BorderLayout.CENTER);
+        izq.add(btnQuitar, BorderLayout.SOUTH);
+
+        JPanel der = new JPanel(new BorderLayout(0, 8));
+        der.setBackground(Color.WHITE);
+        JLabel tDer = new JLabel("Resumen por categoría");
+        tDer.setFont(AppTheme.FONT_BOLD);
+        tDer.setForeground(AppTheme.TEXT_MAIN);
+        JScrollPane scrollResumen = new JScrollPane(resumen);
+        scrollResumen.setBorder(BorderFactory.createEmptyBorder());
+        scrollResumen.getViewport().setBackground(Color.WHITE);
+        der.add(tDer, BorderLayout.NORTH);
+        der.add(scrollResumen, BorderLayout.CENTER);
+
+        JPanel columnas = new JPanel(new GridLayout(1, 2, 16, 0));
+        columnas.setBackground(Color.WHITE);
+        columnas.setMaximumSize(new Dimension(Integer.MAX_VALUE, 250));
+        columnas.add(izq);
+        columnas.add(der);
+
+        JPanel filaCantidad = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
+        filaCantidad.setBackground(Color.WHITE);
+        filaCantidad.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+        JLabel lblCantidad = new JLabel("Cantidad");
+        lblCantidad.setFont(AppTheme.FONT_BOLD);
+        lblCantidad.setForeground(AppTheme.TEXT_MAIN);
+        lblCantidad.setPreferredSize(new Dimension(110, 22));
+        filaCantidad.add(lblCantidad);
+        filaCantidad.add(spCantidad);
+        filaCantidad.add(btnAgregar);
+        filaCantidad.add(Box.createHorizontalStrut(18));
+        filaCantidad.add(lblCatProducto);
 
         JPanel form = formularioBase();
-        form.add(fila("Nombre", txtNombre));
-        form.add(fila("Categoría", cbCategoria));
-        form.add(fila("Precio", txtPrecio));
-        form.add(fila("Incluye", scrollLista));
+        form.add(filaDoble("Nombre", txtNombre, "Precio", txtPrecio));
+        form.add(fila("Categoría del combo", cbCategoria));
+        form.add(fila("Producto", cbProducto));
+        form.add(filaCantidad);
+        form.add(columnas);
         form.add(botonesFormulario(() -> {
             try {
                 String nombre = txtNombre.getText().trim();
                 Categoria cat = (Categoria) cbCategoria.getSelectedItem();
                 BigDecimal precio = new BigDecimal(txtPrecio.getText().trim());
-                List<Producto> seleccion = lista.getSelectedValuesList();
                 if (nombre.isEmpty() || cat == null) {
                     throw new IllegalArgumentException("Complete nombre y categoría.");
                 }
-                if (seleccion.isEmpty()) {
-                    throw new IllegalArgumentException("Seleccione al menos un producto para el combo.");
+                if (agregados.isEmpty()) {
+                    throw new IllegalArgumentException("Agregue al menos un producto al combo.");
                 }
                 ComboBuilder builder = new ComboBuilder().nombre(nombre).categoria(cat).precio(precio);
-                for (Producto p : seleccion) {
-                    String c = p.getCategoria().getNombre().trim().toLowerCase();
-                    switch (c) {
-                        case "entrada":
-                            builder.agregarEntrada(p, 1);
+                for (ComboDetalle d : agregados) {
+                    Producto p = d.getProducto();
+                    switch (grupoCategoria(p)) {
+                        case "Entradas":
+                            builder.agregarEntrada(p, d.getCantidad());
                             break;
-                        case "acompañamiento":
-                            builder.agregarAcompanamiento(p, 1);
+                        case "Acompañamientos":
+                            builder.agregarAcompanamiento(p, d.getCantidad());
                             break;
-                        case "bebida":
-                            builder.agregarBebida(p, 1);
+                        case "Bebidas":
+                            builder.agregarBebida(p, d.getCantidad());
                             break;
-                        case "postre":
-                            builder.agregarPostre(p, 1);
+                        case "Postres":
+                            builder.agregarPostre(p, d.getCantidad());
                             break;
                         default:
-                            builder.agregarPrincipal(p, 1);
+                            builder.agregarPrincipal(p, d.getCantidad());
                             break;
                     }
                 }
@@ -473,7 +593,106 @@ public class MantenimientoPanel extends JPanel {
                 error("No se pudo registrar el combo: " + ex.getMessage());
             }
         }));
+
+        actualizarCat.run();
+        actualizarResumen(resumen, agregados);
         return form;
+    }
+
+    private void actualizarResumen(JPanel resumen, List<ComboDetalle> items) {
+        resumen.removeAll();
+        String[] orden = {"Entradas", "Platos principales", "Acompañamientos", "Bebidas", "Postres", "Otros"};
+        boolean hay = false;
+        for (String grupo : orden) {
+            List<ComboDetalle> delGrupo = new ArrayList<>();
+            for (ComboDetalle d : items) {
+                if (grupo.equals(grupoCategoria(d.getProducto()))) {
+                    delGrupo.add(d);
+                }
+            }
+            if (delGrupo.isEmpty()) {
+                continue;
+            }
+            hay = true;
+            int total = 0;
+            for (ComboDetalle d : delGrupo) {
+                total += d.getCantidad();
+            }
+            JLabel titulo = new JLabel("● " + grupo + " (" + total + ")");
+            titulo.setFont(AppTheme.FONT_BOLD);
+            titulo.setForeground(colorGrupo(grupo));
+            resumen.add(titulo);
+            resumen.add(Box.createVerticalStrut(2));
+            for (ComboDetalle d : delGrupo) {
+                JLabel linea = new JLabel("     " + d.getCantidad() + "x " + d.getProducto().getNombre());
+                linea.setFont(AppTheme.FONT_SMALL);
+                linea.setForeground(AppTheme.TEXT_MUTED);
+                resumen.add(linea);
+            }
+            resumen.add(Box.createVerticalStrut(10));
+        }
+        if (!hay) {
+            resumen.add(etiqueta("Aún no hay productos agregados."));
+        }
+        resumen.revalidate();
+        resumen.repaint();
+    }
+
+    private int indiceProducto(List<ComboDetalle> items, Producto p) {
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).getProducto().getId().equals(p.getId())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private Color colorGrupo(String grupo) {
+        switch (grupo) {
+            case "Entradas":
+                return new Color(0x2563eb);
+            case "Platos principales":
+                return new Color(0xea580c);
+            case "Acompañamientos":
+                return new Color(0x16a34a);
+            case "Bebidas":
+                return new Color(0x0891b2);
+            case "Postres":
+                return new Color(0xdb2777);
+            default:
+                return new Color(0x64748b);
+        }
+    }
+
+    private String grupoCategoria(Producto p) {
+        String nombre = p.getCategoria() != null ? p.getCategoria().getNombre() : "";
+        String limpio = Normalizer.normalize(nombre, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").trim().toLowerCase();
+        switch (limpio) {
+            case "entrada":
+                return "Entradas";
+            case "principal":
+                return "Platos principales";
+            case "acompanamiento":
+                return "Acompañamientos";
+            case "bebida":
+                return "Bebidas";
+            case "postre":
+                return "Postres";
+            default:
+                return "Otros";
+        }
+    }
+
+    private JButton botonSecundario(String texto) {
+        JButton b = new JButton(texto);
+        b.setFont(AppTheme.FONT_BOLD);
+        b.setFocusPainted(false);
+        b.setPreferredSize(new Dimension(140, 44));
+        b.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        b.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #ffffff; foreground: #0a3d62; borderColor: #e2e8f0; hoverBackground: #f1f5f9;");
+        return b;
     }
 
     private JPanel formularioEmpleado() {
@@ -591,13 +810,39 @@ public class MantenimientoPanel extends JPanel {
     private JPanel fila(String etiqueta, JComponent componente) {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
         row.setBackground(Color.WHITE);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        // La altura se adapta al componente para no recortar combos grandes
+        int alto = Math.max(44, componente.getPreferredSize().height + 16);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, alto));
         JLabel lbl = new JLabel(etiqueta);
         lbl.setFont(AppTheme.FONT_BOLD);
         lbl.setForeground(AppTheme.TEXT_MAIN);
         lbl.setPreferredSize(new Dimension(110, 22));
         row.add(lbl);
         row.add(componente);
+        return row;
+    }
+
+    private JPanel filaDoble(String etiqueta1, JComponent c1, String etiqueta2, JComponent c2) {
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
+        row.setBackground(Color.WHITE);
+        int alto = Math.max(c1.getPreferredSize().height, c2.getPreferredSize().height) + 16;
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, alto));
+
+        JLabel l1 = new JLabel(etiqueta1);
+        l1.setFont(AppTheme.FONT_BOLD);
+        l1.setForeground(AppTheme.TEXT_MAIN);
+        l1.setPreferredSize(new Dimension(110, 22));
+
+        JLabel l2 = new JLabel(etiqueta2);
+        l2.setFont(AppTheme.FONT_BOLD);
+        l2.setForeground(AppTheme.TEXT_MAIN);
+        l2.setPreferredSize(new Dimension(60, 22));
+
+        row.add(l1);
+        row.add(c1);
+        row.add(Box.createHorizontalStrut(24));
+        row.add(l2);
+        row.add(c2);
         return row;
     }
 
