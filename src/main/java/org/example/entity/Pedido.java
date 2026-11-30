@@ -1,5 +1,8 @@
+
 package org.example.entity;
 
+import org.example.Comportamiento.State.EstadoPedido;
+import org.example.Comportamiento.State.PedidoPendiente;
 import org.example.canalVenta.CanalVenta;
 import org.example.canalVenta.Local;
 import org.example.descuento.Descuento;
@@ -9,20 +12,25 @@ import org.example.pago.MetodoPago;
 import java.util.ArrayList;
 import java.util.List;
 
-public class Pedido implements Cloneable{
+public class Pedido implements Cloneable {
+
     private int id;
     private List<DetallePedido> detallePedido;
     private CanalVenta canalVenta;
     private Descuento descuento;
     private MetodoPago metodoPago;
     private Mesa mesa;
+    private EstadoPedido estado;
 
-    public Pedido(int id, List<DetallePedido> detallePedido, CanalVenta canalVenta, Descuento descuento, MetodoPago metodoPago){
+    public Pedido(int id, List<DetallePedido> detallePedido, CanalVenta canalVenta,
+                  Descuento descuento, MetodoPago metodoPago) {
         this.id = id;
         this.detallePedido = detallePedido;
         this.canalVenta = canalVenta;
         this.descuento = descuento;
         this.metodoPago = metodoPago;
+
+        this.estado = new PedidoPendiente();
     }
 
     /**
@@ -52,22 +60,22 @@ public class Pedido implements Cloneable{
         try {
             Pedido copia = (Pedido) super.clone();
 
-            copia.id = 0;   // pedido nuevo: el id lo asigna quien lo guarde
+            copia.id = 0;
 
-            // Lista nueva con copias de cada detalle
             List<DetallePedido> detallesCopia = new ArrayList<>();
             for (DetallePedido d : this.detallePedido) {
                 detallesCopia.add(d.clone());
             }
-            copia.detallePedido = detallesCopia;
 
-            // Sin descuento de base
+            copia.detallePedido = detallesCopia;
             copia.descuento = new SinDescuento();
+            copia.estado = new PedidoPendiente();
 
             // El clon es un pedido nuevo: no hereda la mesa del original
             copia.mesa = null;
 
             return copia;
+
         } catch (CloneNotSupportedException e) {
             throw new RuntimeException(e);
         }
@@ -121,11 +129,35 @@ public class Pedido implements Cloneable{
         this.mesa = mesa;
     }
 
+    public void setEstado(EstadoPedido estado) {
+        this.estado = estado;
+    }
+
+    public EstadoPedido getEstado() {
+        return estado;
+    }
+
+    public void iniciarPreparacion() {
+        estado.iniciarPreparacion(this);
+    }
+
+    public void marcarComoListo() {
+        estado.marcarComoListo(this);
+    }
+
+    public void entregar() {
+        estado.entregar(this);
+    }
+
+    public String getNombreEstado() {
+        return estado.getNombre();
+    }
+
     @Override
     public String toString() {
         return "Pedido{" +
                 "id: " + getId() +
-                ", detallePedido: " + getDetallePedido()+
+                ", detallePedido: " + getDetallePedido() +
                 ", canalVenta: " + canalVenta.canal() +
                 (mesa != null ? ", mesa: " + mesa.getNumero() : "") +
                 ", descuento: " + descuento.tipoDescuento() +
