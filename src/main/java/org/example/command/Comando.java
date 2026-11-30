@@ -1,6 +1,10 @@
 package org.example.command;
 
-/** Contrato común para todos los comandos de cocina. */
+/**
+ * Patron de Comportamiento: COMMAND.
+ * Encapsula una accion operativa sobre un Pedido real (Cocina / Entrega).
+ */
 public interface Comando {
-    void ejecutar();
+    void ejecutar() throws Exception;
+    String descripcion();
 }

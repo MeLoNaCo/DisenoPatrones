@@ -8,6 +8,6 @@ public class Estudiante implements Descuento{
 
     @Override
     public String tipoDescuento(){
-        return "Cupon";
+        return "Estudiante";
     }
 }

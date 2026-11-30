@@ -1,9 +1,8 @@
-
 package org.example.Comportamiento.State;
 
 import org.example.entity.Pedido;
 
-public class PedidoEnPreparación implements EstadoPedido {
+public class PedidoEnPreparacion implements EstadoPedido {
 
     @Override
     public void iniciarPreparacion(Pedido pedido) {

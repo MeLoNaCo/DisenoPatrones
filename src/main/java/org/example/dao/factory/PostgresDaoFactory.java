@@ -4,6 +4,7 @@ import org.example.dao.postgres.PostgresCargoDao;
 import org.example.dao.postgres.PostgresCategoriaDao;
 import org.example.dao.postgres.PostgresClienteDao;
 import org.example.dao.postgres.PostgresEmpleadoDao;
+import org.example.dao.postgres.PostgresInventarioDao;
 import org.example.dao.postgres.PostgresMesaDao;
 import org.example.dao.postgres.PostgresPedidoDao;
 import org.example.dao.postgres.PostgresProductoDao;
@@ -15,6 +16,7 @@ import org.example.entity.Cliente;
 import org.example.entity.Producto;
 import org.example.repository.ICategoriaDao;
 import org.example.repository.ICrudDao;
+import org.example.repository.IInventarioDao;
 import org.example.repository.IMesaDao;
 import org.example.repository.IPedidoDao;
 import org.example.repository.IReporteDao;
@@ -68,5 +70,10 @@ public class PostgresDaoFactory implements DaoFactory {
     @Override
     public IReporteDao crearReporteDao() {
         return new PostgresReporteDao();
+    }
+
+    @Override
+    public IInventarioDao crearInventarioDao() {
+        return new PostgresInventarioDao();
     }
 }

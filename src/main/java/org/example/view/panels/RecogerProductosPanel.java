@@ -251,7 +251,7 @@ public class RecogerProductosPanel extends JPanel {
 
             CalculadoraPago calc = new CalculadoraPago();
             BigDecimal total = calc.calcularTotal(p);
-            String totalStr = "$" + String.format("%.2f", total);
+            String totalStr = "S/ " + String.format("%.2f", total);
 
             JPanel card = crearCardRecoger(p, destino, tiempoListo, itemsTexto, totalStr);
             card.setMaximumSize(new Dimension(300, 180));

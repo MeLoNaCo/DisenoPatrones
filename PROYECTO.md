@@ -16,13 +16,14 @@ Plataforma POS centralizada en Java para cadena de restaurantes multisucursal qu
 - **Modelo de Datos Maestro:** Catálogo `producto`/`categoria` global, `sucursal` real, `inventario` por `(idsucursal, idproducto)`, `pedido` con `idsucursal`, `estado`, `fecha_estado`, `total` y `detalle_pedido` con persistencia de extras `Decorator`.
 
 ## 4. Estado Actual
-- [x] Integrado al 100% con el último `origin/dev` (`c26fc36`: `Decorator`, `Facade`, `Adapter`, `Command`, `Proxy`, `Bridge`, `State`, `Observer`, `Memento`, `Composite`, `Builder`, `Prototype`).
-- [x] Esquema Maestro Unificado actualizado y cargado en vivo en Supabase (`sql/supabase_postgres.sql`) y listo para XAMPP (`sql/xampp_mysql.sql`).
-- [x] Flujo completo verificado en vivo contra Supabase: `Sucursales` ➔ `Pedido` (con `Facade` + `Decorator`) ➔ `Cocina` (`Command` + `State` en BD) ➔ `Recoger productos` (`Entregado` en BD) ➔ `Reportes` (por sede + `Adapter`).
+- [x] Integrado al 100% con los 15 patrones GoF del sílabo UTP: `Decorator`, `Facade`, `Adapter` (Apps Externas Delivery), `Command`, `Proxy`, `Bridge`, `State` (sin tildes UTF-8), `Observer`, `Memento`, `Composite`, `Builder`, `Prototype`, `Factory Method`, `Abstract Factory` (`DaoFactory`) y `Singleton`.
+- [x] Persistencia dual operativa (MySQL XAMPP con `sp_*` y PostgreSQL Supabase en vivo).
+- [x] Gestión de inventario por sucursal en tiempo real: `InventarioPanel` conectado a `IInventarioDao` (`MySqlInventarioDao` y `PostgresInventarioDao`), con soporte para ajuste y registro de entradas.
+- [x] `PedidoPanel` completo con validación de stock por sede, promociones (`Promocion`, `PromoTemporada`, `PromoCanalDelivery`), descuentos (`Estudiante`, `PrimeraCompra`, `Cupon`), pagos (`Efectivo`, `Tarjeta`, `Yape`), importador de apps externas con `Adapter` y moneda unificada en Soles (`S/`).
+- [x] JasperReports 6.21.3 100% operativo con 3 reportes ejecutivos duales (MySQL + Supabase): Ventas por Sede, Ranking Top Productos y Control de Inventario/Stock Crítico, con visor interactivo Swing (`JasperViewer`) y exportación PDF.
 
 ## 5. Pendientes Restantes
-1. Conectar `InventarioPanel` a la tabla `inventario` ya creada en BD y bloquear agotados en `PedidoPanel`.
-2. Evaluar renombrar `PedidoEnPreparación.java` sin tilde y definir o limpiar `org.example.promocion`.
+- [x] Todos los hitos solicitados y los 15 patrones GoF del proyecto están completados y validados con pruebas automatizadas en vivo.
 
 ## 6. Convenciones y Rutas Clave
 - **Tokens visuales:** `org.example.view.AppTheme` (en `JPanel` usar `border:` de FlatLaf, nunca `borderColor:` ni `gap:`).

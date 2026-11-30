@@ -8,8 +8,6 @@ import org.example.descuento.SinDescuento;
 import org.example.entity.DetallePedido;
 import org.example.entity.Mesa;
 import org.example.entity.Pedido;
-import org.example.imprimir.Imprimir;
-import org.example.imprimir.PDF;
 import org.example.observer.PedidoObserver;
 import org.example.observer.PedidoSubject;
 import org.example.pago.CalculadoraPago;
@@ -33,7 +31,6 @@ public class PedidoFacade {
     private final PedidoController pedidoController;
     private final CalculadoraPago calculadoraPago;
     private final PedidoSubject pedidoSubject;
-    private final Imprimir impresora;
     private final boolean persistirEnBD;
 
     /** Crea la fachada en modo completo (con persistencia en base de datos). */
@@ -46,18 +43,16 @@ public class PedidoFacade {
      * (útil para demostraciones en consola y pruebas unitarias sin conexión a BD).
      */
     public PedidoFacade(boolean persistirEnBD) {
-        this(new PedidoController(), new CalculadoraPago(), new PedidoSubject(), new PDF(), persistirEnBD);
+        this(new PedidoController(), new CalculadoraPago(), new PedidoSubject(), persistirEnBD);
     }
 
     public PedidoFacade(PedidoController pedidoController,
                         CalculadoraPago calculadoraPago,
                         PedidoSubject pedidoSubject,
-                        Imprimir impresora,
                         boolean persistirEnBD) {
         this.pedidoController = pedidoController;
         this.calculadoraPago = calculadoraPago;
         this.pedidoSubject = pedidoSubject;
-        this.impresora = impresora;
         this.persistirEnBD = persistirEnBD;
     }
 
@@ -137,10 +132,6 @@ public class PedidoFacade {
         pedidoSubject.notificarPedidoCreado(pedido);
 
         String comprobante = generarComprobante(pedido, subtotal, totalFinal);
-        if (impresora != null) {
-            impresora.imprimir();
-        }
-
         return new ResultadoPedido(pedido, subtotal, totalFinal, comprobante, persistirEnBD);
     }
 

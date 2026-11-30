@@ -6,7 +6,6 @@ import org.example.command.ControladorComandos;
 import org.example.command.EntregarPedidoCommand;
 import org.example.command.IniciarPreparacionCommand;
 import org.example.command.MarcarListoCommand;
-import org.example.command.PedidoCocina;
 import org.example.controller.PedidoController;
 import org.example.entity.DetallePedido;
 import org.example.entity.Pedido;
@@ -244,39 +243,31 @@ public class CocinaPanel extends JPanel implements PedidoObserver {
         btn.putClientProperty(FlatClientProperties.STYLE,
                 String.format("arc: 8; background: %s; foreground: #ffffff; borderWidth: 0;", hexColor));
 
-        String numeroPedido = orden.split(" - ")[0].replace("#", "").trim();
-        PedidoCocina pedidoCocina = new PedidoCocina(numeroPedido.isEmpty() ? "0" : numeroPedido);
         ControladorComandos invocador = new ControladorComandos();
 
         btn.addActionListener(e -> {
             Comando comando;
-            if ("PENDIENTE".equals(estado)) {
-                comando = new IniciarPreparacionCommand(pedidoCocina);
-                invocador.ejecutar(comando);
-                if (pedido != null) {
-                    try { pedido.iniciarPreparacion(); } catch (Exception ignored) {}
-                    persistirEstadoEnBD(pedido);
+            try {
+                if ("PENDIENTE".equals(estado)) {
+                    comando = new IniciarPreparacionCommand(pedido);
+                    invocador.ejecutar(comando);
+                    cardsPendiente.remove(card);
+                    cardsPrep.add(crearCardKDS(pedido, orden, tiempo, items, "PREPARACION"));
+                } else if ("PREPARACION".equals(estado)) {
+                    comando = new MarcarListoCommand(pedido);
+                    invocador.ejecutar(comando);
+                    cardsPrep.remove(card);
+                    cardsListo.add(crearCardKDS(pedido, orden, tiempo, items, "LISTO"));
+                } else {
+                    comando = new EntregarPedidoCommand(pedido);
+                    invocador.ejecutar(comando);
+                    if (pedido != null) {
+                        idsEnTablero.remove(pedido.getId());
+                    }
+                    cardsListo.remove(card);
                 }
-                cardsPendiente.remove(card);
-                cardsPrep.add(crearCardKDS(pedido, orden, tiempo, items, "PREPARACION"));
-            } else if ("PREPARACION".equals(estado)) {
-                comando = new MarcarListoCommand(pedidoCocina);
-                invocador.ejecutar(comando);
-                if (pedido != null) {
-                    try { pedido.marcarComoListo(); } catch (Exception ignored) {}
-                    persistirEstadoEnBD(pedido);
-                }
-                cardsPrep.remove(card);
-                cardsListo.add(crearCardKDS(pedido, orden, tiempo, items, "LISTO"));
-            } else {
-                comando = new EntregarPedidoCommand(pedidoCocina);
-                invocador.ejecutar(comando);
-                if (pedido != null) {
-                    try { pedido.entregar(); } catch (Exception ignored) {}
-                    persistirEstadoEnBD(pedido);
-                    idsEnTablero.remove(pedido.getId());
-                }
-                cardsListo.remove(card);
+            } catch (Exception ex) {
+                System.err.println("Error al ejecutar comando de cocina: " + ex.getMessage());
             }
             refrescarColumnas();
         });

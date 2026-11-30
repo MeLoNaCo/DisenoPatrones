@@ -1,7 +1,7 @@
 package org.example.dao;
 
 import org.example.Comportamiento.State.EstadoPedido;
-import org.example.Comportamiento.State.PedidoEnPreparación;
+import org.example.Comportamiento.State.PedidoEnPreparacion;
 import org.example.Comportamiento.State.PedidoEntregado;
 import org.example.Comportamiento.State.PedidoListo;
 import org.example.Comportamiento.State.PedidoPendiente;
@@ -427,7 +427,7 @@ public class PedidoDao implements IPedidoDao {
             case "en preparacion":
             case "en_preparacion":
             case "preparacion":
-                return new PedidoEnPreparación();
+                return new PedidoEnPreparacion();
             case "listo":
             case "listo para entrega":
                 return new PedidoListo();

@@ -1,13 +1,11 @@
 package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import org.example.adapter.ImpresoraAdapter;
-import org.example.adapter.ImpresoraAntigua;
 import org.example.controller.ReporteController;
 import org.example.controller.SucursalController;
 import org.example.entity.ResumenReporte;
 import org.example.entity.Sucursal;
-import org.example.imprimir.Documento;
+import org.example.reportes.ReporteJasperService;
 import org.example.repository.SesionSucursal;
 import org.example.view.AppTheme;
 
@@ -20,6 +18,7 @@ import java.awt.event.ComponentEvent;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Panel de Reportes y Estadisticas reales filtradas por Sucursal y Periodo desde BD,
@@ -194,30 +193,85 @@ public class ReportesPanel extends JPanel {
 
         add(centerGrid, BorderLayout.CENTER);
 
-        // Pie: Impresion de reporte con Patron Adapter (preservado de origin/dev)
-        JPanel panelImpresion = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        panelImpresion.setBackground(AppTheme.BG_MAIN);
-        JButton btnImprimir = new JButton("Imprimir reporte (Adapter)");
-        btnImprimir.setFont(AppTheme.FONT_BOLD);
-        btnImprimir.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnImprimir.putClientProperty(FlatClientProperties.STYLE,
+        // Pie: Generación de los 3 Reportes Ejecutivos con JasperReports
+        JPanel panelReportes = new JPanel(new BorderLayout(8, 0));
+        panelReportes.setBackground(AppTheme.BG_MAIN);
+        panelReportes.setBorder(new EmptyBorder(8, 0, 0, 0));
+
+        JLabel lblReportesInfo = new JLabel("Generar Reportes con JasperReports:");
+        lblReportesInfo.setFont(AppTheme.FONT_BOLD);
+        lblReportesInfo.setForeground(AppTheme.TEXT_MAIN);
+        panelReportes.add(lblReportesInfo, BorderLayout.WEST);
+
+        JPanel btnGroup = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        btnGroup.setBackground(AppTheme.BG_MAIN);
+
+        JButton btnVentas = new JButton("📊 Ventas por Sede");
+        btnVentas.setFont(AppTheme.FONT_BOLD);
+        btnVentas.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnVentas.putClientProperty(FlatClientProperties.STYLE,
                 "arc: 8; background: #ea580c; foreground: #ffffff; hoverBackground: #c2410c; borderWidth: 0;");
-        btnImprimir.addActionListener(e -> {
-            OpcionSucursal sel = (OpcionSucursal) cbSucursal.getSelectedItem();
-            String sedeTxt = sel != null ? sel.etiqueta : "Todas las sucursales";
-            Documento documento = new Documento(
-                    "Reporte de ventas - " + sedeTxt,
-                    "Ventas: " + valVentas.getText() + " | Pedidos: " + valPedidos.getText()
-                            + " | Ticket Promedio: " + valTicket.getText()
-            );
-            ImpresoraAdapter adapter = new ImpresoraAdapter(documento, new ImpresoraAntigua());
-            adapter.imprimir();
-            JOptionPane.showMessageDialog(this,
-                    "El reporte de '" + sedeTxt + "' se envió a la impresora mediante Adapter.",
-                    "Impresión", JOptionPane.INFORMATION_MESSAGE);
-        });
-        panelImpresion.add(btnImprimir);
-        add(panelImpresion, BorderLayout.SOUTH);
+        btnVentas.addActionListener(e -> generarReporte(1));
+
+        JButton btnTop = new JButton("🏆 Top Productos");
+        btnTop.setFont(AppTheme.FONT_BOLD);
+        btnTop.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnTop.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #0f172a; foreground: #ffffff; hoverBackground: #1e293b; borderWidth: 0;");
+        btnTop.addActionListener(e -> generarReporte(2));
+
+        JButton btnInventario = new JButton("📦 Stock e Inventario");
+        btnInventario.setFont(AppTheme.FONT_BOLD);
+        btnInventario.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnInventario.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #b91c1c; foreground: #ffffff; hoverBackground: #991b1b; borderWidth: 0;");
+        btnInventario.addActionListener(e -> generarReporte(3));
+
+        btnGroup.add(btnVentas);
+        btnGroup.add(btnTop);
+        btnGroup.add(btnInventario);
+        panelReportes.add(btnGroup, BorderLayout.EAST);
+        add(panelReportes, BorderLayout.SOUTH);
+    }
+
+    private void generarReporte(int tipo) {
+        OpcionSucursal sel = (OpcionSucursal) cbSucursal.getSelectedItem();
+        String sedeTxt = sel != null ? sel.etiqueta : "Todas las sucursales";
+        Long idSuc = sel != null ? sel.id : null;
+        ReporteJasperService service = new ReporteJasperService();
+
+        setCursor(new Cursor(Cursor.WAIT_CURSOR));
+        new SwingWorker<net.sf.jasperreports.engine.JasperPrint, Void>() {
+            @Override
+            protected net.sf.jasperreports.engine.JasperPrint doInBackground() throws Exception {
+                switch (tipo) {
+                    case 1:
+                        return service.generarReporteVentas(idSuc, sedeTxt, periodoActivo);
+                    case 2:
+                        return service.generarReporteTopProductos(idSuc, sedeTxt);
+                    case 3:
+                        return service.generarReporteInventario(idSuc, sedeTxt);
+                    default:
+                        throw new IllegalArgumentException("Tipo de reporte no soportado: " + tipo);
+                }
+            }
+
+            @Override
+            protected void done() {
+                setCursor(Cursor.getDefaultCursor());
+                try {
+                    net.sf.jasperreports.engine.JasperPrint print = get();
+                    String titulo = (tipo == 1 ? "Ventas por Sede" : tipo == 2 ? "Top Productos" : "Stock e Inventario")
+                            + " - " + sedeTxt;
+                    service.visualizarReporte(print, titulo);
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    JOptionPane.showMessageDialog(ReportesPanel.this,
+                            "Error al generar reporte Jasper: " + cause.getMessage(),
+                            "Error de Reporte", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
     }
 
     private JButton crearBotonPeriodo(String texto, ResumenReporte.Periodo periodo) {

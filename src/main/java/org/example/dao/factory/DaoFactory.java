@@ -7,6 +7,7 @@ import org.example.entity.Producto;
 import org.example.repository.ConexionDB;
 import org.example.repository.ICategoriaDao;
 import org.example.repository.ICrudDao;
+import org.example.repository.IInventarioDao;
 import org.example.repository.IMesaDao;
 import org.example.repository.IPedidoDao;
 import org.example.repository.IReporteDao;
@@ -30,6 +31,7 @@ public interface DaoFactory {
     IPedidoDao crearPedidoDao();
     ISucursalDao crearSucursalDao();
     IReporteDao crearReporteDao();
+    IInventarioDao crearInventarioDao();
 
     static DaoFactory getActiva() {
         MotorBD motor = ConexionDB.getInstancia().getMotorActivo();

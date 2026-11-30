@@ -1,4 +1,3 @@
-
 package org.example.Comportamiento.State;
 
 import org.example.entity.Pedido;
@@ -7,7 +6,7 @@ public class PedidoPendiente implements EstadoPedido {
 
     @Override
     public void iniciarPreparacion(Pedido pedido) {
-        pedido.setEstado(new PedidoEnPreparación());
+        pedido.setEstado(new PedidoEnPreparacion());
     }
 
     @Override
