@@ -1,22 +1,22 @@
 package org.example.dao;
 
-import org.example.CanalVenta.CanalVenta;
-import org.example.CanalVenta.Delivery;
-import org.example.CanalVenta.Local;
-import org.example.Descuento.Cupon;
-import org.example.Descuento.Descuento;
-import org.example.Descuento.PrimeraCompra;
-import org.example.Descuento.SinDescuento;
-import org.example.Pago.Efectivo;
-import org.example.Pago.MetodoPago;
-import org.example.Pago.Tarjeta;
-import org.example.Pago.Yape;
-import org.example.Repository.ConexionDB;
-import org.example.Repository.ICrudDao;
-import org.example.Repository.IProceso;
+import org.example.canalVenta.CanalVenta;
+import org.example.canalVenta.Delivery;
+import org.example.canalVenta.Local;
+import org.example.descuento.Cupon;
+import org.example.descuento.Descuento;
+import org.example.descuento.PrimeraCompra;
+import org.example.descuento.SinDescuento;
+import org.example.pago.Efectivo;
+import org.example.pago.MetodoPago;
+import org.example.pago.Tarjeta;
+import org.example.pago.Yape;
+import org.example.repository.ConexionDB;
+import org.example.repository.ICrudDao;
+import org.example.repository.IProceso;
 import org.example.entity.Categoria;
-import org.example.entity.Cliente;
 import org.example.entity.DetallePedido;
+import org.example.entity.Mesa;
 import org.example.entity.Pedido;
 import org.example.entity.Producto;
 
@@ -42,12 +42,13 @@ public class PedidoDao implements ICrudDao<Pedido>, IProceso<Pedido> {
 
     @Override
     public void update(Pedido o) throws Exception {
+        o.validar();
         sql = "{call sp_pedido_actualizar(?, ?, ?, ?, ?)}";
         try {
             cn = ConexionDB.getConnection();
             cs = cn.prepareCall(sql);
             cs.setInt(1, o.getId());
-            cs.setInt(2, o.getCliente().getId());
+            setMesaParam(cs, 2, o.getMesa());
             cs.setString(3, o.getCanalVenta().canal());
             cs.setString(4, o.getDescuento().tipoDescuento());
             cs.setString(5, o.getMetodoPago().metodo());
@@ -95,10 +96,7 @@ public class PedidoDao implements ICrudDao<Pedido>, IProceso<Pedido> {
             cs.setInt(1, id);
             rs = cs.executeQuery();
             if (rs.next()) {
-                Cliente cliente = new Cliente(rs.getString("cliente"), rs.getInt("idcliente"), rs.getString("telefono"));
-                pedido = new Pedido(rs.getInt("id"), cliente, cargaDetalles(rs.getInt("id")),
-                        crearCanal(rs.getString("canal")), crearDescuento(rs.getString("descuento")),
-                        crearMetodoPago(rs.getString("metodo_pago")));
+                pedido = leerPedido(rs);
             }
             rs.close();
             cs.close();
@@ -131,13 +129,14 @@ public class PedidoDao implements ICrudDao<Pedido>, IProceso<Pedido> {
 
     @Override
     public void Procesar(Pedido o) throws Exception {
+        o.validar();
         int idPedido = 0;
-        sql = "{call sp_pedido_insertar(?, ?, ?, ?)}";
+        sql = "{call sp_pedido_insertar(?, ?, ?, ?, ?)}";
         try {
             cn = ConexionDB.getConnection();
             cn.setAutoCommit(false);
             cs = cn.prepareCall(sql);
-            cs.setInt(1, o.getCliente().getId());
+            setMesaParam(cs, 1, o.getMesa());
             cs.setString(2, o.getCanalVenta().canal());
             cs.setString(3, o.getDescuento().tipoDescuento());
             cs.setString(4, o.getMetodoPago().metodo());
@@ -164,15 +163,34 @@ public class PedidoDao implements ICrudDao<Pedido>, IProceso<Pedido> {
         }
     }
 
-    private List<Pedido> cargaLista(ResultSet rs) throws SQLException {
+    private List<Pedido> cargaLista(ResultSet rs) throws Exception {
         List<Pedido> lista = new ArrayList<>();
         while (rs.next()) {
-            Cliente cliente = new Cliente(rs.getString("cliente"), rs.getInt("idcliente"), rs.getString("telefono"));
-            lista.add(new Pedido(rs.getInt("id"), cliente, cargaDetalles(rs.getInt("id")),
-                    crearCanal(rs.getString("canal")), crearDescuento(rs.getString("descuento")),
-                    crearMetodoPago(rs.getString("metodo_pago"))));
+            lista.add(leerPedido(rs));
         }
         return lista;
+    }
+
+    private Pedido leerPedido(ResultSet rs) throws Exception {
+        int id = rs.getInt("id");
+        long idMesa = rs.getLong("idmesa");
+        Mesa mesa = null;
+        if (!rs.wasNull()) {
+            mesa = new MesaDao().find(idMesa);
+        }
+        Pedido pedido = new Pedido(id, cargaDetalles(id),
+                crearCanal(rs.getString("canal")), crearDescuento(rs.getString("descuento")),
+                crearMetodoPago(rs.getString("metodo_pago")));
+        pedido.setMesa(mesa);
+        return pedido;
+    }
+
+    private void setMesaParam(CallableStatement cs, int index, Mesa mesa) throws SQLException {
+        if (mesa != null) {
+            cs.setLong(index, mesa.getId());
+        } else {
+            cs.setNull(index, Types.BIGINT);
+        }
     }
 
     private List<DetallePedido> cargaDetalles(int idPedido) throws SQLException {
@@ -192,10 +210,17 @@ public class PedidoDao implements ICrudDao<Pedido>, IProceso<Pedido> {
     }
 
     private CanalVenta crearCanal(String canal) {
-        if (canal != null && canal.trim().equalsIgnoreCase("delivery")) {
+        if (canal == null) {
+            return new Local();
+        }
+        String valor = canal.trim();
+        if (valor.equalsIgnoreCase("delivery")) {
             return new Delivery();
         }
-        return new Local();
+        if (valor.equalsIgnoreCase("local") || valor.equalsIgnoreCase("salón") || valor.equalsIgnoreCase("salon")) {
+            return new Local();
+        }
+        return () -> valor;
     }
 
     private Descuento crearDescuento(String descuento) {

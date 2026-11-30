@@ -1,7 +1,7 @@
 package org.example.dao;
 
-import org.example.Repository.ConexionDB;
-import org.example.Repository.ICrudDao;
+import org.example.repository.ConexionDB;
+import org.example.repository.ICrudDao;
 import org.example.entity.Cliente;
 
 import java.sql.CallableStatement;

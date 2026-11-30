@@ -1,12 +1,12 @@
 package org.example;
 
 import org.example.entity.*;
-import org.example.ComboBuilder.Combo;
-import org.example.ComboBuilder.ComboBuilder;
-import org.example.ComboBuilder.ComboDetalle;
-import org.example.EmpleadoFactoryMethod.Cargo;
-import org.example.EmpleadoFactoryMethod.Empleado;
-import org.example.EmpleadoFactoryMethod.EmpleadoFactory;
+import org.example.comboBuilder.Combo;
+import org.example.comboBuilder.ComboBuilder;
+import org.example.comboBuilder.ComboDetalle;
+import org.example.empleadoFactoryMethod.Cargo;
+import org.example.empleadoFactoryMethod.Empleado;
+import org.example.empleadoFactoryMethod.EmpleadoFactory;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

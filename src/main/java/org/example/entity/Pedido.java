@@ -3,10 +3,11 @@ package org.example.entity;
 
 import org.example.Comportamiento.State.EstadoPedido;
 import org.example.Comportamiento.State.PedidoPendiente;
-import org.example.CanalVenta.CanalVenta;
-import org.example.Descuento.Descuento;
-import org.example.Descuento.SinDescuento;
-import org.example.Pago.MetodoPago;
+import org.example.canalVenta.CanalVenta;
+import org.example.canalVenta.Local;
+import org.example.descuento.Descuento;
+import org.example.descuento.SinDescuento;
+import org.example.pago.MetodoPago;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,24 +15,44 @@ import java.util.List;
 public class Pedido implements Cloneable {
 
     private int id;
-    private Cliente cliente;
     private List<DetallePedido> detallePedido;
     private CanalVenta canalVenta;
     private Descuento descuento;
     private MetodoPago metodoPago;
+    private Mesa mesa;
     private EstadoPedido estado;
 
-    public Pedido(int id, Cliente cliente, List<DetallePedido> detallePedido,
-                  CanalVenta canalVenta, Descuento descuento, MetodoPago metodoPago) {
-
+    public Pedido(int id, List<DetallePedido> detallePedido, CanalVenta canalVenta,
+                  Descuento descuento, MetodoPago metodoPago) {
         this.id = id;
-        this.cliente = cliente;
         this.detallePedido = detallePedido;
         this.canalVenta = canalVenta;
         this.descuento = descuento;
         this.metodoPago = metodoPago;
 
         this.estado = new PedidoPendiente();
+    }
+
+    /**
+     * Valida la relación canal/mesa: el canal salón exige una mesa activa;
+     * los demás canales no pueden llevar mesa.
+     */
+    public void validar() {
+        if (canalVenta == null) {
+            throw new IllegalStateException("Debe indicar el canal de venta del pedido.");
+        }
+        boolean esSalon = canalVenta instanceof Local
+                || "local".equalsIgnoreCase(canalVenta.canal() == null ? "" : canalVenta.canal().trim());
+        if (esSalon) {
+            if (mesa == null) {
+                throw new IllegalStateException("El canal salón requiere una mesa de destino.");
+            }
+            if (!mesa.isActiva()) {
+                throw new IllegalStateException("La mesa de destino está inactiva.");
+            }
+        } else if (mesa != null) {
+            throw new IllegalStateException("Solo el canal salón puede tener mesa de destino.");
+        }
     }
 
     @Override
@@ -50,6 +71,9 @@ public class Pedido implements Cloneable {
             copia.descuento = new SinDescuento();
             copia.estado = new PedidoPendiente();
 
+            // El clon es un pedido nuevo: no hereda la mesa del original
+            copia.mesa = null;
+
             return copia;
 
         } catch (CloneNotSupportedException e) {
@@ -63,14 +87,6 @@ public class Pedido implements Cloneable {
 
     public void setId(int id) {
         this.id = id;
-    }
-
-    public Cliente getCliente() {
-        return cliente;
-    }
-
-    public void setCliente(Cliente cliente) {
-        this.cliente = cliente;
     }
 
     public List<DetallePedido> getDetallePedido() {
@@ -105,6 +121,14 @@ public class Pedido implements Cloneable {
         this.metodoPago = metodoPago;
     }
 
+    public Mesa getMesa() {
+        return mesa;
+    }
+
+    public void setMesa(Mesa mesa) {
+        this.mesa = mesa;
+    }
+
     public void setEstado(EstadoPedido estado) {
         this.estado = estado;
     }
@@ -133,9 +157,9 @@ public class Pedido implements Cloneable {
     public String toString() {
         return "Pedido{" +
                 "id: " + getId() +
-                ", cliente: " + cliente.getNombre() +
                 ", detallePedido: " + getDetallePedido() +
                 ", canalVenta: " + canalVenta.canal() +
+                (mesa != null ? ", mesa: " + mesa.getNumero() : "") +
                 ", descuento: " + descuento.tipoDescuento() +
                 ", metodoPago: " + metodoPago.metodo() +
                 '}';
