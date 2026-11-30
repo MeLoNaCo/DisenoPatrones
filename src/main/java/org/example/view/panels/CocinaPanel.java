@@ -58,7 +58,7 @@ public class CocinaPanel extends JPanel implements PedidoObserver {
 
             List<String> lineas = new ArrayList<>();
             for (DetallePedido d : pedido.getDetallePedido()) {
-                lineas.add(d.getCantidad() + "x " + d.getProducto().getNombre());
+                lineas.add(d.getCantidad() + "x " + d.getDescripcion());
             }
 
             JPanel card = crearCardKDS(titulo, hora, lineas.toArray(new String[0]), "PENDIENTE");

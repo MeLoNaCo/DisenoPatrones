@@ -1,6 +1,12 @@
 package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import org.example.Estructural.Decorator.BebidaGrandeDecorator;
+import org.example.Estructural.Decorator.EmpaqueEspecialDecorator;
+import org.example.Estructural.Decorator.PapasExtraDecorator;
+import org.example.Estructural.Decorator.QuesoExtraDecorator;
+import org.example.Estructural.Facade.PedidoFacade;
+import org.example.Estructural.Facade.ResultadoPedido;
 import org.example.canalVenta.CanalVenta;
 import org.example.canalVenta.Delivery;
 import org.example.canalVenta.Local;
@@ -8,7 +14,6 @@ import org.example.comboBuilder.Combo;
 import org.example.comboBuilder.ComboDetalle;
 import org.example.controller.ComboController;
 import org.example.controller.MesaController;
-import org.example.controller.PedidoController;
 import org.example.controller.ProductoController;
 import org.example.descuento.SinDescuento;
 import org.example.entity.DetallePedido;
@@ -43,11 +48,11 @@ public class PedidoPanel extends JPanel {
     private CanalVenta canalActual = new Local();
 
     private final org.example.memento.PedidoCaretaker caretaker = new org.example.memento.PedidoCaretaker();
-    private final org.example.observer.PedidoSubject pedidoSubject = new org.example.observer.PedidoSubject();
+    private final PedidoFacade pedidoFacade = new PedidoFacade();
     private JButton btnDeshacer;
 
     public void agregarPedidoObserver(org.example.observer.PedidoObserver observer) {
-        pedidoSubject.suscribir(observer);
+        pedidoFacade.suscribirObservador(observer);
     }
 
     private final ComboController comboController = new ComboController();
@@ -325,7 +330,7 @@ public class PedidoPanel extends JPanel {
         } 
         guardarSnapshot();
         for (DetallePedido d : detalles) {
-            if (d.getProducto().getId().equals(p.getId())) {
+            if (!d.tieneExtras() && d.getProducto().getId().equals(p.getId())) {
                 d.setCantidad(d.getCantidad() + 1);
                 refrescarComanda();
                 return;
@@ -346,10 +351,9 @@ public class PedidoPanel extends JPanel {
 
         currentTotal = 0.0;
         for (DetallePedido d : detalles) {
-            double precio = d.getProducto().getPrecio() != null ? d.getProducto().getPrecio().doubleValue() : 0.0;
-            double subtotal = precio * d.getCantidad();
+            double subtotal = d.getSubtotal().doubleValue();
             currentTotal += subtotal;
-            listaComanda.add(crearFilaItem(d.getCantidad() + "x " + d.getProducto().getNombre(), String.format("$%.2f", subtotal)));
+            listaComanda.add(crearFilaItem(d, d.getCantidad() + "x " + d.getDescripcion(), String.format("$%.2f", subtotal)));
             listaComanda.add(Box.createVerticalStrut(8));
         }
 
@@ -380,36 +384,29 @@ public class PedidoPanel extends JPanel {
             return;
         }
 
-        List<DetallePedido> copia = new ArrayList<>();
-        for (DetallePedido d : detalles) {
-            copia.add(d.clone());
-        }
-        Pedido pedido = new Pedido(0, copia, canalActual, new SinDescuento(), new Efectivo());
-        if (canalActual instanceof Local) {
-            pedido.setMesa((Mesa) cbMesa.getSelectedItem());
-        }
-
+        Mesa mesaSeleccionada = (canalActual instanceof Local) ? (Mesa) cbMesa.getSelectedItem() : null;
+        final Pedido pedidoValidado;
         try {
-            pedido.validar();
+            pedidoValidado = pedidoFacade.construirPedido(
+                    detalles, canalActual, mesaSeleccionada, new SinDescuento(), new Efectivo());
         } catch (IllegalStateException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Validación", JOptionPane.WARNING_MESSAGE);
             return;
         }
 
-        new SwingWorker<Integer, Void>() {
+        new SwingWorker<ResultadoPedido, Void>() {
             @Override
-            protected Integer doInBackground() throws Exception {
-                new PedidoController().PedidoProcesar(pedido);
-                return pedido.getId();
+            protected ResultadoPedido doInBackground() throws Exception {
+                return pedidoFacade.procesarPedido(pedidoValidado);
             }
 
             @Override
             protected void done() {
                 try {
-                    int id = get();
+                    ResultadoPedido resultado = get();
                     JOptionPane.showMessageDialog(PedidoPanel.this,
-                            "Pedido #" + id + " enviado a cocina.", "Éxito", JOptionPane.INFORMATION_MESSAGE);
-                    pedidoSubject.notificarPedidoCreado(pedido);
+                            "Pedido #" + resultado.getPedido().getId() + " enviado a cocina.",
+                            "Éxito", JOptionPane.INFORMATION_MESSAGE);
                     detalles.clear();
                     caretaker.limpiar();
                     btnDeshacer.setEnabled(false);
@@ -639,21 +636,76 @@ public class PedidoPanel extends JPanel {
         return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    private JPanel crearFilaItem(String nombre, String precio) {
-        JPanel row = new JPanel(new BorderLayout());
+    private JPanel crearFilaItem(DetallePedido detalle, String nombre, String precio) {
+        JPanel row = new JPanel(new BorderLayout(6, 0));
         row.setBackground(Color.WHITE);
-        row.setMaximumSize(new Dimension(300, 24));
+        row.setMaximumSize(new Dimension(300, 28));
 
         JLabel name = new JLabel(nombre);
         name.setFont(AppTheme.FONT_REGULAR);
         name.setForeground(AppTheme.TEXT_MAIN);
+        name.setToolTipText(nombre);
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        right.setBackground(Color.WHITE);
+
+        JButton extraBtn = new JButton("+ Extra");
+        extraBtn.setFont(AppTheme.FONT_SMALL);
+        extraBtn.setMargin(new Insets(1, 5, 1, 5));
+        extraBtn.setFocusPainted(false);
+        extraBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        extraBtn.addActionListener(e -> mostrarMenuExtras(detalle, extraBtn));
 
         JLabel pr = new JLabel(precio);
         pr.setFont(AppTheme.FONT_BOLD);
         pr.setForeground(AppTheme.TEXT_MAIN);
 
-        row.add(name, BorderLayout.WEST);
-        row.add(pr, BorderLayout.EAST);
+        right.add(extraBtn);
+        right.add(pr);
+
+        row.add(name, BorderLayout.CENTER);
+        row.add(right, BorderLayout.EAST);
         return row;
+    }
+
+    private void mostrarMenuExtras(DetallePedido detalle, Component anchor) {
+        JPopupMenu menu = new JPopupMenu();
+
+        JMenuItem queso = new JMenuItem("Queso extra (+$" + QuesoExtraDecorator.COSTO_EXTRA + ")");
+        queso.addActionListener(e -> aplicarExtraADetalle(detalle, QuesoExtraDecorator::new));
+
+        JMenuItem grande = new JMenuItem("Tamaño grande (+$" + BebidaGrandeDecorator.COSTO_EXTRA + ")");
+        grande.addActionListener(e -> aplicarExtraADetalle(detalle, BebidaGrandeDecorator::new));
+
+        JMenuItem papas = new JMenuItem("Papas extra (+$" + PapasExtraDecorator.COSTO_EXTRA + ")");
+        papas.addActionListener(e -> aplicarExtraADetalle(detalle, PapasExtraDecorator::new));
+
+        JMenuItem empaque = new JMenuItem("Empaque especial (+$" + EmpaqueEspecialDecorator.COSTO_EXTRA + ")");
+        empaque.addActionListener(e -> aplicarExtraADetalle(detalle, EmpaqueEspecialDecorator::new));
+
+        menu.add(queso);
+        menu.add(grande);
+        menu.add(papas);
+        menu.add(empaque);
+
+        if (detalle.tieneExtras()) {
+            menu.addSeparator();
+            JMenuItem quitar = new JMenuItem("Quitar extras");
+            quitar.addActionListener(e -> {
+                guardarSnapshot();
+                detalle.limpiarExtras();
+                refrescarComanda();
+            });
+            menu.add(quitar);
+        }
+
+        menu.show(anchor, 0, anchor.getHeight());
+    }
+
+    private void aplicarExtraADetalle(DetallePedido detalle,
+                                      java.util.function.UnaryOperator<org.example.Estructural.Decorator.ItemPedido> decorador) {
+        guardarSnapshot();
+        detalle.aplicarExtra(decorador);
+        refrescarComanda();
     }
 }
