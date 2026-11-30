@@ -5,6 +5,8 @@ import org.example.canalVenta.CanalVenta;
 import org.example.canalVenta.Delivery;
 import org.example.canalVenta.Local;
 import org.example.comboBuilder.Combo;
+import org.example.comboBuilder.ComboDetalle;
+import org.example.controller.ComboController;
 import org.example.controller.MesaController;
 import org.example.controller.PedidoController;
 import org.example.controller.ProductoController;
@@ -39,6 +41,8 @@ public class PedidoPanel extends JPanel {
     private List<Producto> productos = new ArrayList<>();
     private final List<DetallePedido> detalles = new ArrayList<>();
     private CanalVenta canalActual = new Local();
+    private final ComboController comboController = new ComboController();
+    private boolean cargandoCatalogo = false;
 
     public PedidoPanel() {
         setLayout(new BorderLayout());
@@ -46,20 +50,35 @@ public class PedidoPanel extends JPanel {
         setBorder(new EmptyBorder(16, 20, 16, 20));
 
         initUI();
+        AppTheme.styleComboBoxes(this);
         cargarProductosDesdeBD();
         cargarMesasDesdeBD();
     }
 
+    /** Vuelve a leer el catálogo (incluye combos) desde la base de datos. */
+    public void recargarCatalogo() {
+        cargarProductosDesdeBD();
+    }
+
     /** Carga el catálogo con ProductoController.ProductoListar() sin bloquear el EDT. */
     private void cargarProductosDesdeBD() {
+        if (cargandoCatalogo) {
+            return;
+        }
+        cargandoCatalogo = true;
         new SwingWorker<List<Producto>, Void>() {
             @Override
             protected List<Producto> doInBackground() throws Exception {
-                return new ProductoController().ProductoListar();
+                List<Producto> lista = new ProductoController().ProductoListar();
+                // Ítems de los combos: una sola vez por carga, con caché
+                comboController.ComboLimpiarCache();
+                comboController.ComboPrecargarDetalles(lista);
+                return lista;
             }
 
             @Override
             protected void done() {
+                cargandoCatalogo = false;
                 try {
                     productos = get();
                     lblEstadoProductos.setVisible(false);
@@ -106,7 +125,7 @@ public class PedidoPanel extends JPanel {
         // Barra de Categorías
         JPanel catBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         catBar.setBackground(AppTheme.BG_MAIN);
-        String[] cats = {"Todos", "Entradas", "Platos principales", "Menús", "Bebidas", "Postres"};
+        String[] cats = {"Todos", "Entradas", "Platos principales", "Menús", "Combos", "Bebidas", "Postres"};
         catButtons = new JButton[cats.length];
         for (int i = 0; i < cats.length; i++) {
             final String categoria = cats[i];
@@ -404,7 +423,7 @@ public class PedidoPanel extends JPanel {
         if ("Todos".equals(categoria)) {
             return true;
         }
-        if ("Menús".equals(categoria)) {
+        if ("Menús".equals(categoria) || "Combos".equals(categoria)) {
             return p instanceof Combo;
         }
         return categoria.equals(categoriaUi(p));
@@ -412,9 +431,6 @@ public class PedidoPanel extends JPanel {
 
     /** Mapea la categoría de la BD (entrada, principal, bebida...) al botón de la UI. */
     private String categoriaUi(Producto p) {
-        if (p instanceof Combo) {
-            return "Menús";
-        }
         String nombre = p.getCategoria() != null ? p.getCategoria().getNombre() : "";
         String limpio = Normalizer.normalize(nombre, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "").trim().toLowerCase();
@@ -456,7 +472,7 @@ public class PedidoPanel extends JPanel {
 
     private JPanel crearCardProducto(Producto p) {
         JPanel card = new JPanel(new BorderLayout(0, 8));
-        card.setPreferredSize(new Dimension(0, 170));
+        card.setPreferredSize(new Dimension(0, 195));
         card.setBackground(Color.WHITE);
         card.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
         card.setBorder(new EmptyBorder(14, 14, 14, 14));
@@ -465,18 +481,41 @@ public class PedidoPanel extends JPanel {
         String desc = (p instanceof Combo ? "Combo · " : "Categoría: ") + categoriaUi(p);
         double precio = p.getPrecio() != null ? p.getPrecio().doubleValue() : 0.0;
 
-        JPanel top = new JPanel(new GridLayout(2, 1, 0, 4));
+        JPanel top = new JPanel();
+        top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
         top.setBackground(Color.WHITE);
+
         JLabel nameLbl = new JLabel(nombre);
         nameLbl.setFont(AppTheme.FONT_SUBTITLE);
         nameLbl.setForeground(AppTheme.TEXT_MAIN);
+        nameLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+        nameLbl.setToolTipText(nombre);
 
         JLabel descLbl = new JLabel(desc);
         descLbl.setFont(AppTheme.FONT_SMALL);
         descLbl.setForeground(AppTheme.TEXT_MUTED);
+        descLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         top.add(nameLbl);
+        top.add(Box.createVerticalStrut(2));
         top.add(descLbl);
+
+        if (p instanceof Combo) {
+            String completo = textoIncluye((Combo) p);
+            if (!completo.isEmpty()) {
+                String corto = recortarDosLineas(completo);
+                JLabel incluyeLbl = new JLabel("<html><div style='width:230px;'>Incluye: "
+                        + escaparHtml(corto) + "</div></html>");
+                incluyeLbl.setFont(AppTheme.FONT_SMALL);
+                incluyeLbl.setForeground(AppTheme.TEXT_MUTED);
+                incluyeLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+                incluyeLbl.setToolTipText("Incluye: " + completo);
+                top.add(Box.createVerticalStrut(4));
+                top.add(incluyeLbl);
+                card.setToolTipText("Incluye: " + completo);
+            }
+        }
+
         card.add(top, BorderLayout.CENTER);
 
         JPanel bottom = new JPanel(new BorderLayout());
@@ -497,6 +536,31 @@ public class PedidoPanel extends JPanel {
         card.add(bottom, BorderLayout.SOUTH);
 
         return card;
+    }
+
+    /** Lista "1x Lomo Saltado, 1x Papas Fritas..." usando la caché del controlador. */
+    private String textoIncluye(Combo combo) {
+        List<ComboDetalle> items = comboController.ComboDetalles(combo.getId());
+        StringBuilder sb = new StringBuilder();
+        for (ComboDetalle d : items) {
+            if (sb.length() > 0) {
+                sb.append(", ");
+            }
+            sb.append(d.getCantidad()).append("x ").append(d.getProducto().getNombre());
+        }
+        return sb.toString();
+    }
+
+    /** Recorta a ~2 líneas de texto; el resto va en el tooltip. */
+    private String recortarDosLineas(String texto) {
+        if (texto.length() <= 95) {
+            return texto;
+        }
+        return texto.substring(0, 92).trim() + "...";
+    }
+
+    private String escaparHtml(String texto) {
+        return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private JPanel crearFilaItem(String nombre, String precio) {

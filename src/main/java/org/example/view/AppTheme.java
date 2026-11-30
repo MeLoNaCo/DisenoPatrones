@@ -2,7 +2,11 @@ package org.example.view;
 
 import com.formdev.flatlaf.FlatLightLaf;
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
 import java.awt.Font;
 
 public class AppTheme {
@@ -32,6 +36,10 @@ public class AppTheme {
     public static final Font FONT_SMALL    = new Font("Inter", Font.PLAIN, 11);
     public static final Font FONT_PRICE    = new Font("Inter", Font.BOLD, 16);
 
+    // Filas de los desplegables: texto oscuro sobre fondo claro
+    private static final Color COMBO_ROW_BG    = Color.WHITE;
+    private static final Color COMBO_ROW_SEL_BG = new Color(0xFF, 0xED, 0xD5);
+
     /**
      * Inicializa FlatLaf configurando variables de interfaz personalizadas
      */
@@ -53,6 +61,63 @@ public class AppTheme {
         UIManager.put("Table.gridColor", BORDER);
         UIManager.put("TableHeader.bottomSeparatorColor", BORDER);
 
+        // Estilos globales de desplegables (control y lista)
+        UIManager.put("ComboBox.font", FONT_REGULAR);
+        UIManager.put("ComboBox.background", Color.WHITE);
+        UIManager.put("ComboBox.foreground", TEXT_MAIN);
+        UIManager.put("ComboBox.selectionBackground", COMBO_ROW_SEL_BG);
+        UIManager.put("ComboBox.selectionForeground", TEXT_MAIN);
+        UIManager.put("ComboBox.buttonBackground", Color.WHITE);
+        UIManager.put("ComboBox.buttonArrowColor", TEXT_MAIN);
+
         FlatLightLaf.setup();
+    }
+
+    /**
+     * Aplica el estilo común a todos los JComboBox contenidos en un panel.
+     * Centraliza altura, fuente, filas visibles y colores de la lista desplegable.
+     */
+    public static void styleComboBoxes(Container root) {
+        for (Component c : root.getComponents()) {
+            if (c instanceof JComboBox) {
+                styleComboBox((JComboBox<?>) c);
+            }
+            if (c instanceof Container) {
+                styleComboBoxes((Container) c);
+            }
+        }
+    }
+
+    /** Configura un JComboBox: control de altura normal y lista legible (máx. 8 filas). */
+    @SuppressWarnings("unchecked")
+    public static void styleComboBox(JComboBox<?> cb) {
+        cb.setFont(FONT_REGULAR);
+        Dimension pref = cb.getPreferredSize();
+        int ancho = (pref == null || pref.width < 120) ? 200 : pref.width;
+        cb.setPreferredSize(new Dimension(ancho, 34));
+        cb.setMaximumRowCount(8);
+        cb.setBackground(Color.WHITE);
+        cb.setForeground(TEXT_MAIN);
+
+        if (Boolean.TRUE.equals(cb.getClientProperty("restoapp.comboStyled"))) {
+            return;
+        }
+        cb.putClientProperty("restoapp.comboStyled", Boolean.TRUE);
+
+        ListCellRenderer<Object> base = (ListCellRenderer<Object>) cb.getRenderer();
+        ListCellRenderer<Object> envoltorio = (list, value, index, isSelected, cellHasFocus) -> {
+            Component c = base.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+            if (c instanceof JComponent) {
+                JComponent jc = (JComponent) c;
+                jc.setFont(FONT_REGULAR);
+                jc.setBorder(new EmptyBorder(6, 8, 6, 8));
+                jc.setOpaque(true);
+                boolean enLista = index >= 0;
+                jc.setBackground(enLista && isSelected ? COMBO_ROW_SEL_BG : COMBO_ROW_BG);
+                jc.setForeground(TEXT_MAIN);
+            }
+            return c;
+        };
+        cb.setRenderer(envoltorio);
     }
 }
