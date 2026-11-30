@@ -54,6 +54,7 @@ public class MantenimientoPanel extends JPanel {
 
         cargarInventarioDemo();
         initUI();
+        AppTheme.styleComboBoxes(this);
         cargarDatosDesdeBD();
     }
 
@@ -403,6 +404,7 @@ public class MantenimientoPanel extends JPanel {
         lblTitulo.setForeground(AppTheme.TEXT_MAIN);
         card.add(lblTitulo, BorderLayout.NORTH);
         card.add(form, BorderLayout.CENTER);
+        AppTheme.styleComboBoxes(card);
 
         JScrollPane scrollForm = new JScrollPane(card);
         scrollForm.setBorder(BorderFactory.createEmptyBorder());
@@ -445,8 +447,6 @@ public class MantenimientoPanel extends JPanel {
     private JPanel formularioCombo() {
         JTextField txtNombre = campo();
         JComboBox<Categoria> cbCategoria = comboBoxCategorias();
-        cbCategoria.setPreferredSize(new Dimension(750, 75));
-        cbCategoria.setFont(AppTheme.FONT_REGULAR.deriveFont(16f));
         JTextField txtPrecio = campo();
 
         DefaultComboBoxModel<Producto> modeloDisponibles = new DefaultComboBoxModel<>();
@@ -456,8 +456,7 @@ public class MantenimientoPanel extends JPanel {
             }
         }
         JComboBox<Producto> cbProducto = new JComboBox<>(modeloDisponibles);
-        cbProducto.setPreferredSize(new Dimension(750, 75));
-        cbProducto.setFont(AppTheme.FONT_REGULAR.deriveFont(16f));
+        cbProducto.setPreferredSize(new Dimension(300, 34));
         cbProducto.setRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> l, Object value, int index, boolean sel, boolean focus) {
@@ -585,7 +584,7 @@ public class MantenimientoPanel extends JPanel {
 
         JPanel form = formularioBase();
         form.add(filaDoble("Nombre", txtNombre, "Precio", txtPrecio));
-        form.add(fila("Categoría del combo", cbCategoria));
+        form.add(fila("Categoría", cbCategoria));
         form.add(fila("Producto", cbProducto));
         form.add(filaCantidad);
         form.add(columnas);

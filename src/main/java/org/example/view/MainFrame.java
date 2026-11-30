@@ -17,6 +17,7 @@ public class MainFrame extends JFrame {
     private JPanel contentPanel;
     private JButton[] navButtons;
     private JLabel userInfoLabel;
+    private PedidoPanel pedidoPanel;
 
     // Lista oficial de pestañas con "Sucursales" primero
     private final String[] tabs = {
@@ -99,7 +100,7 @@ public class MainFrame extends JFrame {
         contentPanel.add(new SucursalesPanel(this), "Sucursales");
 
         // Pestañas restantes (vistas de la app)
-        PedidoPanel pedidoPanel = new PedidoPanel();
+        pedidoPanel = new PedidoPanel();
         CocinaPanel cocinaPanel = new CocinaPanel();
         pedidoPanel.agregarPedidoObserver(cocinaPanel);
         pedidoPanel.agregarPedidoObserver(new org.example.observer.RegistroPedidoObserver());
@@ -113,6 +114,7 @@ public class MainFrame extends JFrame {
         contentPanel.add(new ReportesPanel(), "Reportes");
 
         add(contentPanel, BorderLayout.CENTER);
+        AppTheme.styleComboBoxes(contentPanel);
 
         // Activar la pestaña 0 ("Sucursales") al iniciar
         cambiarPestaña("Sucursales", 0);
@@ -124,6 +126,10 @@ public class MainFrame extends JFrame {
     public void cambiarPestaña(String tabName, int index) {
         cardLayout.show(contentPanel, tabName);
         actualizarEstiloBotonesNav(index);
+        // Al entrar a Pedido se recarga el catálogo (incluye combos recién creados)
+        if ("Pedido".equals(tabName) && pedidoPanel != null) {
+            pedidoPanel.recargarCatalogo();
+        }
     }
 
     private void actualizarEstiloBotonesNav(int activeIndex) {
