@@ -1,6 +1,9 @@
 package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import org.example.adapter.ImpresoraAdapter;
+import org.example.adapter.ImpresoraAntigua;
+import org.example.imprimir.Documento;
 import org.example.view.AppTheme;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -118,6 +121,24 @@ public class ReportesPanel extends JPanel {
         centerGrid.add(pnlCanal);
 
         add(centerGrid, BorderLayout.CENTER);
+
+        JPanel panelImpresion = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        panelImpresion.setBackground(AppTheme.BG_MAIN);
+        JButton btnImprimir = new JButton("Imprimir reporte (Adapter)");
+        btnImprimir.setFont(AppTheme.FONT_BOLD);
+        btnImprimir.addActionListener(e -> {
+            Documento documento = new Documento(
+                    "Reporte de ventas",
+                    "Resumen de ventas y estadisticas del restaurante"
+            );
+            ImpresoraAdapter adapter = new ImpresoraAdapter(documento, new ImpresoraAntigua());
+            adapter.imprimir();
+            JOptionPane.showMessageDialog(this,
+                    "El reporte se envio a la impresora mediante Adapter.",
+                    "Impresion", JOptionPane.INFORMATION_MESSAGE);
+        });
+        panelImpresion.add(btnImprimir);
+        add(panelImpresion, BorderLayout.SOUTH);
     }
 
     private JPanel crearCardKPI(String label, String valor) {

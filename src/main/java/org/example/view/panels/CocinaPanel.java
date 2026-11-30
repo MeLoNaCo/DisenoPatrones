@@ -1,6 +1,12 @@
 package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import org.example.command.Comando;
+import org.example.command.ControladorComandos;
+import org.example.command.EntregarPedidoCommand;
+import org.example.command.IniciarPreparacionCommand;
+import org.example.command.MarcarListoCommand;
+import org.example.command.PedidoCocina;
 import org.example.entity.DetallePedido;
 import org.example.entity.Pedido;
 import org.example.observer.PedidoObserver;
@@ -148,14 +154,25 @@ public class CocinaPanel extends JPanel implements PedidoObserver {
         btn.putClientProperty(FlatClientProperties.STYLE,
                 String.format("arc: 8; background: %s; foreground: #ffffff; borderWidth: 0;", hexColor));
 
+        String numeroPedido = orden.split(" - ")[0].replace("#", "").trim();
+        PedidoCocina pedidoCocina = new PedidoCocina(numeroPedido);
+        ControladorComandos invocador = new ControladorComandos();
+
         btn.addActionListener(e -> {
+            Comando comando;
             if ("PENDIENTE".equals(estado)) {
+                comando = new IniciarPreparacionCommand(pedidoCocina);
+                invocador.ejecutar(comando);
                 cardsPendiente.remove(card);
                 cardsPrep.add(crearCardKDS(orden, tiempo, items, "PREPARACION"));
             } else if ("PREPARACION".equals(estado)) {
+                comando = new MarcarListoCommand(pedidoCocina);
+                invocador.ejecutar(comando);
                 cardsPrep.remove(card);
                 cardsListo.add(crearCardKDS(orden, tiempo, items, "LISTO"));
             } else {
+                comando = new EntregarPedidoCommand(pedidoCocina);
+                invocador.ejecutar(comando);
                 cardsListo.remove(card);
             }
             refrescarColumnas();
