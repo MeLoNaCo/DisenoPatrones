@@ -5,6 +5,8 @@ import org.example.Estructural.Decorator.BebidaGrandeDecorator;
 import org.example.Estructural.Decorator.EmpaqueEspecialDecorator;
 import org.example.Estructural.Decorator.PapasExtraDecorator;
 import org.example.Estructural.Decorator.QuesoExtraDecorator;
+import org.example.Estructural.Facade.PedidoFacade;
+import org.example.Estructural.Facade.ResultadoPedido;
 import org.example.canalVenta.CanalVenta;
 import org.example.canalVenta.Delivery;
 import org.example.canalVenta.Local;
@@ -12,7 +14,6 @@ import org.example.comboBuilder.Combo;
 import org.example.comboBuilder.ComboDetalle;
 import org.example.controller.ComboController;
 import org.example.controller.MesaController;
-import org.example.controller.PedidoController;
 import org.example.controller.ProductoController;
 import org.example.descuento.SinDescuento;
 import org.example.entity.DetallePedido;
@@ -47,11 +48,11 @@ public class PedidoPanel extends JPanel {
     private CanalVenta canalActual = new Local();
 
     private final org.example.memento.PedidoCaretaker caretaker = new org.example.memento.PedidoCaretaker();
-    private final org.example.observer.PedidoSubject pedidoSubject = new org.example.observer.PedidoSubject();
+    private final PedidoFacade pedidoFacade = new PedidoFacade();
     private JButton btnDeshacer;
 
     public void agregarPedidoObserver(org.example.observer.PedidoObserver observer) {
-        pedidoSubject.suscribir(observer);
+        pedidoFacade.suscribirObservador(observer);
     }
 
     private final ComboController comboController = new ComboController();
@@ -383,36 +384,29 @@ public class PedidoPanel extends JPanel {
             return;
         }
 
-        List<DetallePedido> copia = new ArrayList<>();
-        for (DetallePedido d : detalles) {
-            copia.add(d.clone());
-        }
-        Pedido pedido = new Pedido(0, copia, canalActual, new SinDescuento(), new Efectivo());
-        if (canalActual instanceof Local) {
-            pedido.setMesa((Mesa) cbMesa.getSelectedItem());
-        }
-
+        Mesa mesaSeleccionada = (canalActual instanceof Local) ? (Mesa) cbMesa.getSelectedItem() : null;
+        final Pedido pedidoValidado;
         try {
-            pedido.validar();
+            pedidoValidado = pedidoFacade.construirPedido(
+                    detalles, canalActual, mesaSeleccionada, new SinDescuento(), new Efectivo());
         } catch (IllegalStateException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Validación", JOptionPane.WARNING_MESSAGE);
             return;
         }
 
-        new SwingWorker<Integer, Void>() {
+        new SwingWorker<ResultadoPedido, Void>() {
             @Override
-            protected Integer doInBackground() throws Exception {
-                new PedidoController().PedidoProcesar(pedido);
-                return pedido.getId();
+            protected ResultadoPedido doInBackground() throws Exception {
+                return pedidoFacade.procesarPedido(pedidoValidado);
             }
 
             @Override
             protected void done() {
                 try {
-                    int id = get();
+                    ResultadoPedido resultado = get();
                     JOptionPane.showMessageDialog(PedidoPanel.this,
-                            "Pedido #" + id + " enviado a cocina.", "Éxito", JOptionPane.INFORMATION_MESSAGE);
-                    pedidoSubject.notificarPedidoCreado(pedido);
+                            "Pedido #" + resultado.getPedido().getId() + " enviado a cocina.",
+                            "Éxito", JOptionPane.INFORMATION_MESSAGE);
                     detalles.clear();
                     caretaker.limpiar();
                     btnDeshacer.setEnabled(false);
