@@ -11,10 +11,7 @@ public class CalculadoraPago {
     public BigDecimal calcularTotal(Pedido pedido) {
         BigDecimal total = BigDecimal.ZERO;
         for (DetallePedido detalle : pedido.getDetallePedido()) {
-            BigDecimal subtotal = detalle.getProducto()
-                    .getPrecio()
-                    .multiply(BigDecimal.valueOf(detalle.getCantidad()));
-            total = total.add(subtotal);
+            total = total.add(detalle.getSubtotal());
         }
         return total;
     }
