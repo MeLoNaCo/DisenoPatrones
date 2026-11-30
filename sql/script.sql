@@ -618,4 +618,56 @@ BEGIN
     ORDER BY p.id;
 END$$
 
+-- ============================================================
+-- BLOQUE NUEVO: Pedido con estado (columna estado + fecha_estado)
+-- ============================================================
+
+-- Agrega columnas estado y fecha_estado si no existen (IF NOT EXISTS para MariaDB 10.11+)
+ALTER TABLE pedido ADD COLUMN IF NOT EXISTS estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE';
+ALTER TABLE pedido ADD COLUMN IF NOT EXISTS fecha_estado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- Procedimiento: cambia el estado y actualiza la fecha a NOW()
+DROP PROCEDURE IF EXISTS sp_pedido_cambiar_estado$$
+CREATE PROCEDURE sp_pedido_cambiar_estado(IN p_id INT, IN p_estado VARCHAR(20))
+BEGIN
+    UPDATE pedido SET estado = p_estado, fecha_estado = NOW() WHERE id = p_id;
+END$$
+
+-- Procedimiento: lista pedidos por estado
+DROP PROCEDURE IF EXISTS sp_pedido_listar_por_estado$$
+CREATE PROCEDURE sp_pedido_listar_por_estado(IN p_estado VARCHAR(20))
+BEGIN
+    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.estado, p.fecha_estado,
+           cl.nombre AS cliente_nombre
+    FROM pedido p
+    LEFT JOIN cliente cl ON p.idcliente = cl.id
+    LEFT JOIN mesa m ON p.idmesa = m.id
+    WHERE p.estado = p_estado
+    ORDER BY p.id;
+END$$
+
+-- Redefine sp_pedido_buscar para devolver estado y fecha_estado
+DROP PROCEDURE IF EXISTS sp_pedido_buscar$$
+CREATE PROCEDURE sp_pedido_buscar(IN p_id INT)
+BEGIN
+    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.estado, p.fecha_estado,
+           cl.nombre AS cliente_nombre
+    FROM pedido p
+    LEFT JOIN cliente cl ON p.idcliente = cl.id
+    LEFT JOIN mesa m ON p.idmesa = m.id
+    WHERE p.id = p_id;
+END$$
+
+-- Redefine sp_pedido_listar para devolver estado y fecha_estado
+DROP PROCEDURE IF EXISTS sp_pedido_listar$$
+CREATE PROCEDURE sp_pedido_listar()
+BEGIN
+    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.estado, p.fecha_estado,
+           cl.nombre AS cliente_nombre
+    FROM pedido p
+    LEFT JOIN cliente cl ON p.idcliente = cl.id
+    LEFT JOIN mesa m ON p.idmesa = m.id
+    ORDER BY p.id;
+END$$
+
 DELIMITER ;

@@ -3,6 +3,11 @@ package org.example.dao;
 import org.example.canalVenta.CanalVenta;
 import org.example.canalVenta.Delivery;
 import org.example.canalVenta.Local;
+import org.example.Comportamiento.State.EstadoPedido;
+import org.example.Comportamiento.State.PedidoEntregado;
+import org.example.Comportamiento.State.PedidoEnPreparación;
+import org.example.Comportamiento.State.PedidoListo;
+import org.example.Comportamiento.State.PedidoPendiente;
 import org.example.descuento.Cupon;
 import org.example.descuento.Descuento;
 import org.example.descuento.PrimeraCompra;
@@ -24,7 +29,10 @@ import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.sql.Types;
+import java.text.Normalizer;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -127,6 +135,43 @@ public class PedidoDao implements ICrudDao<Pedido>, IProceso<Pedido> {
         return lista;
     }
 
+    /** Pedidos cuyo estado coincide con el nombre del State indicado. */
+    public List<Pedido> readByEstado(String estado) throws Exception {
+        List<Pedido> lista = new ArrayList<>();
+        sql = "{call sp_pedido_listar_por_estado(?)}";
+        try {
+            cn = ConexionDB.getConnection();
+            cs = cn.prepareCall(sql);
+            cs.setString(1, estado);
+            rs = cs.executeQuery();
+            lista = cargaLista(rs);
+            rs.close();
+            cs.close();
+        } catch (SQLException e) {
+            throw e;
+        } finally {
+            cn.close();
+        }
+        return lista;
+    }
+
+    /** Persiste el estado actual del pedido (clave: getNombre() del State). */
+    public void cambiarEstado(Pedido o) throws Exception {
+        sql = "{call sp_pedido_cambiar_estado(?, ?)}";
+        try {
+            cn = ConexionDB.getConnection();
+            cs = cn.prepareCall(sql);
+            cs.setInt(1, o.getId());
+            cs.setString(2, o.getEstado().getNombre());
+            cs.execute();
+            cs.close();
+        } catch (SQLException e) {
+            throw e;
+        } finally {
+            cn.close();
+        }
+    }
+
     @Override
     public void Procesar(Pedido o) throws Exception {
         o.validar();
@@ -182,7 +227,32 @@ public class PedidoDao implements ICrudDao<Pedido>, IProceso<Pedido> {
                 crearCanal(rs.getString("canal")), crearDescuento(rs.getString("descuento")),
                 crearMetodoPago(rs.getString("metodo_pago")));
         pedido.setMesa(mesa);
+        pedido.setEstado(crearEstado(rs.getString("estado")));
+        Timestamp fechaEstado = rs.getTimestamp("fecha_estado");
+        if (fechaEstado != null) {
+            pedido.setFechaEstado(fechaEstado.toLocalDateTime());
+        }
         return pedido;
+    }
+
+    /** Convierte el texto guardado en la BD al State correspondiente (clave: getNombre()). */
+    private EstadoPedido crearEstado(String estado) {
+        if (estado == null) {
+            return new PedidoPendiente();
+        }
+        String clave = Normalizer.normalize(estado, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").trim().toLowerCase();
+        switch (clave) {
+            case "en preparacion":
+                return new PedidoEnPreparación();
+            case "listo":
+            case "listo para entrega":
+                return new PedidoListo();
+            case "entregado":
+                return new PedidoEntregado();
+            default:
+                return new PedidoPendiente();
+        }
     }
 
     private void setMesaParam(CallableStatement cs, int index, Mesa mesa) throws SQLException {

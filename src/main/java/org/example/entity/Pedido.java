@@ -9,6 +9,7 @@ import org.example.descuento.Descuento;
 import org.example.descuento.SinDescuento;
 import org.example.pago.MetodoPago;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,6 +22,7 @@ public class Pedido implements Cloneable {
     private MetodoPago metodoPago;
     private Mesa mesa;
     private EstadoPedido estado;
+    private LocalDateTime fechaEstado;
 
     public Pedido(int id, List<DetallePedido> detallePedido, CanalVenta canalVenta,
                   Descuento descuento, MetodoPago metodoPago) {
@@ -151,6 +153,14 @@ public class Pedido implements Cloneable {
 
     public String getNombreEstado() {
         return estado.getNombre();
+    }
+
+    public LocalDateTime getFechaEstado() {
+        return fechaEstado;
+    }
+
+    public void setFechaEstado(LocalDateTime fechaEstado) {
+        this.fechaEstado = fechaEstado;
     }
 
     @Override

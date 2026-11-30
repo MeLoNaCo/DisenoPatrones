@@ -109,7 +109,7 @@ public class MainFrame extends JFrame {
         contentPanel.add(new MesasPanel(), "Mesas");
         contentPanel.add(cocinaPanel, "Cocina");
         contentPanel.add(new InventarioPanel(), "Inventario");
-        contentPanel.add(new RecogerProductosPanel(), "Recoger productos");
+        contentPanel.add(new RecogerProductosPanel(cardLayout, contentPanel), "Recoger productos");
         contentPanel.add(new MantenimientoPanel(), "Mantenimiento");
         contentPanel.add(new ReportesPanel(), "Reportes");
 
