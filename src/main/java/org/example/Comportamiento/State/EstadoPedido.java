@@ -1,7 +1,7 @@
 
 package org.example.Comportamiento.State;
 
-import org.example.Clases.Pedido;
+import org.example.entity.Pedido;
 
 public interface EstadoPedido {
 

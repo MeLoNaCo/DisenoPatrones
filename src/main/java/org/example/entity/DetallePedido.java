@@ -1,12 +1,21 @@
-package org.example.Clases;
+package org.example.entity;
 
-public class DetallePedido {
+public class DetallePedido implements Cloneable {
     Producto producto;
     private int cantidad;
 
     public DetallePedido(Producto producto, int cantidad){
         this.producto = producto;
         this.cantidad = cantidad;
+    }
+
+    @Override
+    public DetallePedido clone() {
+        try {
+            return (DetallePedido) super.clone();
+        } catch (CloneNotSupportedException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public Producto getProducto() {

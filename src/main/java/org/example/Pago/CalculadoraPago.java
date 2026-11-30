@@ -1,24 +1,28 @@
 package org.example.Pago;
 
-import org.example.Clases.DetallePedido;
-import org.example.Clases.Pedido;
+import org.example.entity.DetallePedido;
+import org.example.entity.Pedido;
+
+import java.math.BigDecimal;
 
 
 public class CalculadoraPago {
 
-    public double calcularTotal(Pedido pedido){
-        double total = 0;
-        for(DetallePedido detalle: pedido.getDetallePedido()){
-            total+= detalle.getProducto().getPrecio() * detalle.getCantidad();
+    public BigDecimal calcularTotal(Pedido pedido) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (DetallePedido detalle : pedido.getDetallePedido()) {
+            BigDecimal subtotal = detalle.getProducto()
+                    .getPrecio()
+                    .multiply(BigDecimal.valueOf(detalle.getCantidad()));
+            total = total.add(subtotal);
         }
         return total;
     }
 
-    public double calcularFinal(Pedido pedido){
-        double total= calcularTotal(pedido);
-        double descuento = pedido.getDescuento().descuento();
-        double precioFinal = total - (total*descuento);
-
+    public BigDecimal calcularFinal(Pedido pedido) {
+        BigDecimal total = calcularTotal(pedido);
+        BigDecimal descuento = BigDecimal.valueOf(pedido.getDescuento().descuento());
+        BigDecimal precioFinal = total.subtract(total.multiply(descuento));
         return precioFinal;
     }
 }

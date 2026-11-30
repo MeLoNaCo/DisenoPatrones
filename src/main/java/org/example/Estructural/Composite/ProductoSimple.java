@@ -1,8 +1,7 @@
-
 package org.example.Estructural.Composite;
 
 import java.math.BigDecimal;
-import org.example.Clases.Producto;
+import org.example.entity.Producto;
 
 public class ProductoSimple implements ComponenteMenu {
 
@@ -23,6 +22,6 @@ public class ProductoSimple implements ComponenteMenu {
 
     @Override
     public BigDecimal calcularPrecio() {
-        return BigDecimal.valueOf(producto.getPrecio());
+        return producto.getPrecio();
     }
 }
