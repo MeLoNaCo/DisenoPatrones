@@ -1,5 +1,13 @@
 package org.example;
 
+import org.example.Estructural.Decorator.BebidaGrandeDecorator;
+import org.example.Estructural.Decorator.DetallePedidoBase;
+import org.example.Estructural.Decorator.ItemPedido;
+import org.example.Estructural.Decorator.QuesoExtraDecorator;
+import org.example.Estructural.Facade.PedidoFacade;
+import org.example.Estructural.Facade.ResultadoPedido;
+import org.example.canalVenta.Local;
+import org.example.descuento.Cupon;
 import org.example.entity.*;
 import org.example.comboBuilder.Combo;
 import org.example.comboBuilder.ComboBuilder;
@@ -7,6 +15,8 @@ import org.example.comboBuilder.ComboDetalle;
 import org.example.empleadoFactoryMethod.Cargo;
 import org.example.empleadoFactoryMethod.Empleado;
 import org.example.empleadoFactoryMethod.EmpleadoFactory;
+import org.example.observer.RegistroPedidoObserver;
+import org.example.pago.Yape;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -60,6 +70,28 @@ public class Main {
         Empleado e = EmpleadoFactory.crearEmpleado(1, "Juan", "999111222", cargoMesero);
         System.out.println(e.getNombre() + ": " + e.getFuncion() + " - " + e.getSueldo());
 
-        
+        // Demostración Decorator: extras dinámicos sobre ítems del pedido
+        ItemPedido lomoConQueso = new QuesoExtraDecorator(new DetallePedidoBase(lomoSaltado, 2));
+        ItemPedido chichaGrande = new BebidaGrandeDecorator(new DetallePedidoBase(chichaMorada, 1));
+        System.out.println("=== Decorator ===");
+        System.out.println(lomoConQueso.getCantidad() + "x " + lomoConQueso.getDescripcion() + " = S/ " + lomoConQueso.getSubtotal());
+        System.out.println(chichaGrande.getCantidad() + "x " + chichaGrande.getDescripcion() + " = S/ " + chichaGrande.getSubtotal());
+
+        // Demostración Facade: creación unificada de pedido en memoria (sin BD)
+        PedidoFacade facade = new PedidoFacade(false);
+        facade.suscribirObservador(new RegistroPedidoObserver());
+        try {
+            ResultadoPedido resultado = facade.crearPedido(
+                    List.of(new DetallePedido(lomoConQueso), new DetallePedido(chichaGrande)),
+                    new Local(),
+                    new Mesa(1L, 3, 4),
+                    new Cupon(),
+                    new Yape()
+            );
+            System.out.println("=== Facade ===");
+            System.out.println(resultado.getResumenComprobante());
+        } catch (Exception ex) {
+            System.err.println("Error al procesar pedido con PedidoFacade: " + ex.getMessage());
+        }
     }
 }
