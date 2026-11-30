@@ -60,7 +60,14 @@ public class RecogerProductosPanel extends JPanel {
         tarjetasPanel = new JPanel();
         tarjetasPanel.setLayout(new BoxLayout(tarjetasPanel, BoxLayout.Y_AXIS));
         tarjetasPanel.setBackground(AppTheme.BG_MAIN);
-        tarjetasPanel.putClientProperty(FlatClientProperties.STYLE, "gap: 8");
+
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentShown(java.awt.event.ComponentEvent e) {
+                cargarPedidosDesdeBD();
+            }
+        });
+        org.example.repository.SesionSucursal.getInstancia().suscribirCambio(s -> cargarPedidosDesdeBD());
 
         JScrollPane scroll = new JScrollPane(tarjetasPanel);
         scroll.setBackground(AppTheme.BG_MAIN);
@@ -145,9 +152,12 @@ public class RecogerProductosPanel extends JPanel {
     }
 
     private int obtenerConteoFiltro(String filtro) {
+        Long idSede = org.example.repository.SesionSucursal.getInstancia().getIdSucursalActiva();
         int cnt = 0;
         for (Pedido p : todosLosPedidos) {
-            if (aplicaFiltro(p, filtro)) {
+            String estado = p.getNombreEstado();
+            boolean esListo = "Listo".equalsIgnoreCase(estado) || "Listo para entrega".equalsIgnoreCase(estado);
+            if (esListo && Objects.equals(p.getIdSucursal(), idSede) && aplicaFiltro(p, filtro)) {
                 cnt++;
             }
         }
@@ -201,11 +211,12 @@ public class RecogerProductosPanel extends JPanel {
 
         int maxItemsPorTarjeta = 3;
 
+        Long idSede = org.example.repository.SesionSucursal.getInstancia().getIdSucursalActiva();
         List<Pedido> pedidosMostrar = new ArrayList<>();
         for (Pedido p : todosLosPedidos) {
             String estado = p.getNombreEstado();
-            boolean esListo = "Listo".equals(estado) || "Listo para entrega".equals(estado);
-            if (!esListo) continue;
+            boolean esListo = "Listo".equalsIgnoreCase(estado) || "Listo para entrega".equalsIgnoreCase(estado);
+            if (!esListo || !Objects.equals(p.getIdSucursal(), idSede)) continue;
             if (aplicaFiltro(p, filtro)) {
                 pedidosMostrar.add(p);
             }
@@ -271,7 +282,7 @@ public class RecogerProductosPanel extends JPanel {
         for (DetallePedido d : detalles) {
             if (mostradas < maxLineas) {
                 if (sb.length() > 0) sb.append(" | ");
-                sb.append(d.getCantidad()).append("x ").append(d.getProducto().getNombre());
+                sb.append(d.getCantidad()).append("x ").append(d.getDescripcion());
                 mostradas++;
             }
         }
@@ -338,12 +349,20 @@ public class RecogerProductosPanel extends JPanel {
         btnAccion.setFocusPainted(false);
         btnAccion.putClientProperty(FlatClientProperties.STYLE, "arc: 6; background: #ea580c; foreground: #ffffff; hoverBackground: #c2410c; borderWidth: 0;");
         btnAccion.addActionListener(e -> {
-            try {
-                pedidoController.PedidoCambiarEstado(p);
-                cargarPedidosDesdeBD();
-            } catch (Exception ex) {
-                ex.printStackTrace();
-            }
+            btnAccion.setEnabled(false);
+            new SwingWorker<Void, Void>() {
+                @Override
+                protected Void doInBackground() throws Exception {
+                    p.entregar();
+                    pedidoController.PedidoCambiarEstado(p);
+                    return null;
+                }
+
+                @Override
+                protected void done() {
+                    cargarPedidosDesdeBD();
+                }
+            }.execute();
         });
         btm.add(btnAccion, BorderLayout.SOUTH);
 

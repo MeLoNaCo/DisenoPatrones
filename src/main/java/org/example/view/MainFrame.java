@@ -1,7 +1,11 @@
 package org.example.view;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import org.example.repository.ConexionDB;
+import org.example.repository.ModoConexion;
+import org.example.repository.MotorBD;
 import org.example.view.panels.*;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
@@ -9,17 +13,19 @@ import java.awt.*;
 
 /**
  * Ventana Principal de RestoApp POS.
- * Incluye la Top Navbar con "Sucursales" en la primera posición
- * e inicializa el CardLayout con Sucursales como vista inicial.
+ * Incluye indicador y conmutador en caliente de Base de Datos (Local MySQL <-> Supabase Cloud).
  */
 public class MainFrame extends JFrame {
     private CardLayout cardLayout;
     private JPanel contentPanel;
     private JButton[] navButtons;
     private JLabel userInfoLabel;
+    private JButton dbBadgeBtn;
     private PedidoPanel pedidoPanel;
+    private SucursalesPanel sucursalesPanel;
+    private CocinaPanel cocinaPanel;
+    private ReportesPanel reportesPanel;
 
-    // Lista oficial de pestañas con "Sucursales" primero
     private final String[] tabs = {
         "Sucursales", "Pedido", "Mesas", "Cocina", "Inventario", "Recoger productos", "Mantenimiento", "Reportes"
     };
@@ -38,26 +44,21 @@ public class MainFrame extends JFrame {
     private void initUI() {
         setLayout(new BorderLayout());
 
-        // ==========================================
         // 1. TOP NAVBAR
-        // ==========================================
         JPanel navbarPanel = new JPanel(new BorderLayout());
         navbarPanel.setBackground(Color.WHITE);
         navbarPanel.setBorder(new MatteBorder(0, 0, 1, 0, AppTheme.BORDER));
         navbarPanel.setPreferredSize(new Dimension(getWidth(), 56));
 
-        // Lado Izquierdo: Icono/Logo + Botones de Navegación
-        JPanel leftNav = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 10));
+        JPanel leftNav = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 10));
         leftNav.setBackground(Color.WHITE);
 
-        // Logo RestoApp
         JLabel logoBox = new JLabel(" RestoApp ");
         logoBox.setFont(AppTheme.FONT_LOGO);
         logoBox.setForeground(AppTheme.TEXT_MAIN);
-        logoBox.setBorder(new EmptyBorder(0, 10, 0, 14));
+        logoBox.setBorder(new EmptyBorder(0, 8, 0, 10));
         leftNav.add(logoBox);
 
-        // Generar botones de pestañas
         navButtons = new JButton[tabs.length];
         for (int i = 0; i < tabs.length; i++) {
             final String tabName = tabs[i];
@@ -65,8 +66,6 @@ public class MainFrame extends JFrame {
             btn.setFont(AppTheme.FONT_BOLD);
             btn.setFocusPainted(false);
             btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-
-            // Estilos FlatLaf / Swing estándar
             btn.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_BORDERLESS);
             btn.putClientProperty("JButton.buttonType", "roundRect");
 
@@ -77,93 +76,168 @@ public class MainFrame extends JFrame {
         }
         navbarPanel.add(leftNav, BorderLayout.WEST);
 
-        // Lado Derecho: Sucursal activa y cajero en turno
-        JPanel rightInfo = new JPanel(new FlowLayout(FlowLayout.RIGHT, 16, 17));
+        // Lado Derecho: Indicador/Selector de BD + Sucursal activa
+        JPanel rightInfo = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 12));
         rightInfo.setBackground(Color.WHITE);
 
-        userInfoLabel = new JLabel("Sucursal actual: Centro  |  Carlos M.");
+        dbBadgeBtn = new JButton("Verificando BD...");
+        dbBadgeBtn.setFont(AppTheme.FONT_SMALL);
+        dbBadgeBtn.setFocusPainted(false);
+        dbBadgeBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        dbBadgeBtn.setToolTipText("Clic para cambiar entre modo Automático, MySQL Local (XAMPP) o Supabase Cloud");
+        dbBadgeBtn.addActionListener(e -> mostrarSelectorMotorBD());
+
+        userInfoLabel = new JLabel("Sede: Centro");
         userInfoLabel.setFont(AppTheme.FONT_REGULAR);
         userInfoLabel.setForeground(AppTheme.TEXT_MUTED);
+
+        rightInfo.add(dbBadgeBtn);
         rightInfo.add(userInfoLabel);
         navbarPanel.add(rightInfo, BorderLayout.EAST);
 
         add(navbarPanel, BorderLayout.NORTH);
 
-        // ==========================================
-        // 2. CONTENEDOR MULTI-VISTA (CardLayout)
-        // ==========================================
+        // 2. CONTENEDOR MULTI-VISTA
         cardLayout = new CardLayout();
         contentPanel = new JPanel(cardLayout);
         contentPanel.setBackground(AppTheme.BG_MAIN);
 
-        // Pestaña 0: Sucursales (inicia primero)
-        contentPanel.add(new SucursalesPanel(this), "Sucursales");
-
-        // Pestañas restantes (vistas de la app)
+        sucursalesPanel = new SucursalesPanel(this);
         pedidoPanel = new PedidoPanel();
-        CocinaPanel cocinaPanel = new CocinaPanel();
+        cocinaPanel = new CocinaPanel();
+        reportesPanel = new ReportesPanel();
+
         pedidoPanel.agregarPedidoObserver(cocinaPanel);
         pedidoPanel.agregarPedidoObserver(new org.example.observer.RegistroPedidoObserver());
 
+        contentPanel.add(sucursalesPanel, "Sucursales");
         contentPanel.add(pedidoPanel, "Pedido");
         contentPanel.add(new MesasPanel(), "Mesas");
         contentPanel.add(cocinaPanel, "Cocina");
         contentPanel.add(new InventarioPanel(), "Inventario");
         contentPanel.add(new RecogerProductosPanel(cardLayout, contentPanel), "Recoger productos");
         contentPanel.add(new MantenimientoPanel(), "Mantenimiento");
-        contentPanel.add(new ReportesPanel(), "Reportes");
+        contentPanel.add(reportesPanel, "Reportes");
 
         add(contentPanel, BorderLayout.CENTER);
         AppTheme.styleComboBoxes(contentPanel);
 
-        // Activar la pestaña 0 ("Sucursales") al iniciar
         cambiarPestaña("Sucursales", 0);
+        verificarConexionInicialAsync();
     }
 
-    /**
-     * Conmuta entre vistas y actualiza el estilo de la pestaña activa en la navbar
-     */
+    private void verificarConexionInicialAsync() {
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() {
+                ConexionDB.getInstancia().resolverMotorActivo();
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                refrescarIndicadorConexion();
+            }
+        }.execute();
+    }
+
+    public void refrescarIndicadorConexion() {
+        ConexionDB db = ConexionDB.getInstancia();
+        if (!db.isConectado()) {
+            dbBadgeBtn.setText("⚠ Sin BD");
+            dbBadgeBtn.putClientProperty(FlatClientProperties.STYLE,
+                    "arc: 999; background: #fef2f2; foreground: #dc2626; borderColor: #fecaca; borderWidth: 1;");
+            return;
+        }
+        if (db.getMotorActivo() == MotorBD.POSTGRESQL) {
+            dbBadgeBtn.setText("☁ Supabase Cloud");
+            dbBadgeBtn.putClientProperty(FlatClientProperties.STYLE,
+                    "arc: 999; background: #e0f2fe; foreground: #0369a1; borderColor: #bae6fd; borderWidth: 1;");
+        } else {
+            dbBadgeBtn.setText("● MySQL Local");
+            dbBadgeBtn.putClientProperty(FlatClientProperties.STYLE,
+                    "arc: 999; background: #dcfce7; foreground: #15803d; borderColor: #bbf7d0; borderWidth: 1;");
+        }
+    }
+
+    private void mostrarSelectorMotorBD() {
+        ModoConexion[] opciones = ModoConexion.values();
+        ModoConexion actual = ConexionDB.getInstancia().getModoConfigurado();
+        ModoConexion elegido = (ModoConexion) JOptionPane.showInputDialog(
+                this,
+                "Seleccione el origen de Base de Datos (Abstract Factory + Failover):",
+                "Configurar Conexión de Base de Datos",
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                opciones,
+                actual
+        );
+        if (elegido == null) {
+            return;
+        }
+
+        dbBadgeBtn.setText("Conectando...");
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() {
+                ConexionDB.getInstancia().cambiarModo(elegido);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                refrescarIndicadorConexion();
+                if (sucursalesPanel != null) {
+                    sucursalesPanel.cargarSucursalesDesdeBD();
+                }
+                if (pedidoPanel != null) {
+                    pedidoPanel.recargarCatalogo();
+                }
+                if (cocinaPanel != null) {
+                    cocinaPanel.sincronizarDesdeBD();
+                }
+                if (reportesPanel != null) {
+                    reportesPanel.recargarSucursalesYDatos();
+                }
+            }
+        }.execute();
+    }
+
     public void cambiarPestaña(String tabName, int index) {
         cardLayout.show(contentPanel, tabName);
         actualizarEstiloBotonesNav(index);
-        // Al entrar a Pedido se recarga el catálogo (incluye combos recién creados)
         if ("Pedido".equals(tabName) && pedidoPanel != null) {
             pedidoPanel.recargarCatalogo();
+        } else if ("Cocina".equals(tabName) && cocinaPanel != null) {
+            cocinaPanel.sincronizarDesdeBD();
+        } else if ("Reportes".equals(tabName) && reportesPanel != null) {
+            reportesPanel.recargarSucursalesYDatos();
         }
     }
 
     private void actualizarEstiloBotonesNav(int activeIndex) {
         for (int i = 0; i < navButtons.length; i++) {
             if (i == activeIndex) {
-                // Pestaña Activa: Fondo slate oscuro #1e293b, texto blanco
                 navButtons[i].setBackground(AppTheme.SECONDARY);
                 navButtons[i].setForeground(Color.WHITE);
-                navButtons[i].putClientProperty(FlatClientProperties.STYLE, 
-                    "arc: 8; background: #1e293b; foreground: #ffffff; borderWidth: 0;");
+                navButtons[i].putClientProperty(FlatClientProperties.STYLE,
+                        "arc: 8; background: #1e293b; foreground: #ffffff; borderWidth: 0;");
             } else {
-                // Pestañas Inactivas: Fondo blanco, borde suave #e2e8f0, texto oscuro
                 navButtons[i].setBackground(Color.WHITE);
                 navButtons[i].setForeground(AppTheme.TEXT_MAIN);
-                navButtons[i].putClientProperty(FlatClientProperties.STYLE, 
-                    "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0; borderWidth: 1;");
+                navButtons[i].putClientProperty(FlatClientProperties.STYLE,
+                        "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0; borderWidth: 1;");
             }
         }
     }
 
-    /**
-     * Actualiza el indicador superior cuando se selecciona una nueva sucursal
-     */
     public void actualizarSucursalActiva(String nombreSucursal) {
         String limpio = nombreSucursal.replace("Sucursal ", "");
-        userInfoLabel.setText("Sucursal actual: " + limpio + "  |  Carlos M.");
+        userInfoLabel.setText("Sede: " + limpio);
     }
 
     public static void main(String[] args) {
-        // Inicializar FlatLaf (si está disponible en classpath)
         AppTheme.setupFlatLaf();
-
-        SwingUtilities.invokeLater(() -> {
-            new MainFrame().setVisible(true);
-        });
+        SwingUtilities.invokeLater(() -> new MainFrame().setVisible(true));
     }
 }

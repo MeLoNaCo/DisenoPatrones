@@ -36,3 +36,7 @@ build/
 bin/
 *.class
 sources.txt
+
+# Documentos locales de referencia
+*.pdf
+bin/

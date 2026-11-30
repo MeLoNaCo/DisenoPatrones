@@ -370,11 +370,14 @@ public class PedidoPanel extends JPanel {
     }
 
     private String textoDestino() {
+        String sede = org.example.repository.SesionSucursal.getInstancia().getSucursalActiva().getNombre();
         if (canalActual instanceof Local) {
             Mesa mesa = (Mesa) cbMesa.getSelectedItem();
-            return mesa != null ? "Mesa " + mesa.getNumero() + " - Salón" : "Salón";
+            String base = mesa != null ? "Mesa " + mesa.getNumero() + " - Salón" : "Salón";
+            return base + "  •  " + sede;
         }
-        return canalActual != null ? canalActual.canal() : "";
+        String canal = canalActual != null ? canalActual.canal() : "";
+        return canal + "  •  " + sede;
     }
 
     private void enviarPedido() {

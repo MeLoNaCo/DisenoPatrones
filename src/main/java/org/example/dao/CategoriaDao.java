@@ -1,8 +1,7 @@
 package org.example.dao;
 
 import org.example.repository.ConexionDB;
-import org.example.repository.ICrudDao;
-import org.example.repository.IProceso;
+import org.example.repository.ICategoriaDao;
 import org.example.entity.Categoria;
 
 import java.sql.CallableStatement;
@@ -12,7 +11,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-public class CategoriaDao implements ICrudDao<Categoria>, IProceso<Categoria> {
+public class CategoriaDao implements ICategoriaDao {
 
     Connection cn = null;
     CallableStatement cs = null;

@@ -4,7 +4,7 @@ import org.example.empleadoFactoryMethod.Empleado;
 import org.example.entity.EstadoMesa;
 import org.example.entity.Mesa;
 import org.example.repository.ConexionDB;
-import org.example.repository.ICrudDao;
+import org.example.repository.IMesaDao;
 
 import java.sql.CallableStatement;
 import java.sql.Connection;
@@ -15,7 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public class MesaDao implements ICrudDao<Mesa> {
+public class MesaDao implements IMesaDao {
 
     Connection cn = null;
     CallableStatement cs = null;

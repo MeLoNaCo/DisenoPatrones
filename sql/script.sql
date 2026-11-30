@@ -622,50 +622,63 @@ END$$
 -- BLOQUE NUEVO: Pedido con estado (columna estado + fecha_estado)
 -- ============================================================
 
--- Agrega columnas estado y fecha_estado si no existen (IF NOT EXISTS para MariaDB 10.11+)
-ALTER TABLE pedido ADD COLUMN IF NOT EXISTS estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE';
-ALTER TABLE pedido ADD COLUMN IF NOT EXISTS fecha_estado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP;
+DROP PROCEDURE IF EXISTS sp_pedido_migrar_estado;
+DROP PROCEDURE IF EXISTS sp_pedido_cambiar_estado;
+DROP PROCEDURE IF EXISTS sp_pedido_listar_por_estado;
+DROP PROCEDURE IF EXISTS sp_pedido_buscar;
+DROP PROCEDURE IF EXISTS sp_pedido_listar;
 
--- Procedimiento: cambia el estado y actualiza la fecha a NOW()
-DROP PROCEDURE IF EXISTS sp_pedido_cambiar_estado$$
-CREATE PROCEDURE sp_pedido_cambiar_estado(IN p_id INT, IN p_estado VARCHAR(20))
+DELIMITER $$
+
+CREATE PROCEDURE sp_pedido_migrar_estado()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pedido' AND COLUMN_NAME = 'estado') THEN
+        ALTER TABLE pedido ADD COLUMN estado VARCHAR(30) NOT NULL DEFAULT 'Pendiente';
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pedido' AND COLUMN_NAME = 'fecha_estado') THEN
+        ALTER TABLE pedido ADD COLUMN fecha_estado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    END IF;
+END$$
+
+DELIMITER ;
+
+CALL sp_pedido_migrar_estado();
+DROP PROCEDURE sp_pedido_migrar_estado;
+
+DELIMITER $$
+
+CREATE PROCEDURE sp_pedido_cambiar_estado(IN p_id INT, IN p_estado VARCHAR(30))
 BEGIN
     UPDATE pedido SET estado = p_estado, fecha_estado = NOW() WHERE id = p_id;
 END$$
 
--- Procedimiento: lista pedidos por estado
-DROP PROCEDURE IF EXISTS sp_pedido_listar_por_estado$$
-CREATE PROCEDURE sp_pedido_listar_por_estado(IN p_estado VARCHAR(20))
+CREATE PROCEDURE sp_pedido_listar_por_estado(IN p_estado VARCHAR(30))
 BEGIN
-    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.estado, p.fecha_estado,
-           cl.nombre AS cliente_nombre
+    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.descuento, p.metodo_pago,
+           p.estado, p.fecha_estado
     FROM pedido p
-    LEFT JOIN cliente cl ON p.idcliente = cl.id
     LEFT JOIN mesa m ON p.idmesa = m.id
-    WHERE p.estado = p_estado
+    WHERE LOWER(p.estado) = LOWER(p_estado)
     ORDER BY p.id;
 END$$
 
--- Redefine sp_pedido_buscar para devolver estado y fecha_estado
-DROP PROCEDURE IF EXISTS sp_pedido_buscar$$
 CREATE PROCEDURE sp_pedido_buscar(IN p_id INT)
 BEGIN
-    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.estado, p.fecha_estado,
-           cl.nombre AS cliente_nombre
+    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.descuento, p.metodo_pago,
+           p.estado, p.fecha_estado
     FROM pedido p
-    LEFT JOIN cliente cl ON p.idcliente = cl.id
     LEFT JOIN mesa m ON p.idmesa = m.id
     WHERE p.id = p_id;
 END$$
 
--- Redefine sp_pedido_listar para devolver estado y fecha_estado
-DROP PROCEDURE IF EXISTS sp_pedido_listar$$
 CREATE PROCEDURE sp_pedido_listar()
 BEGIN
-    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.estado, p.fecha_estado,
-           cl.nombre AS cliente_nombre
+    SELECT p.id, p.idmesa, m.numero AS mesa_numero, p.canal, p.descuento, p.metodo_pago,
+           p.estado, p.fecha_estado
     FROM pedido p
-    LEFT JOIN cliente cl ON p.idcliente = cl.id
     LEFT JOIN mesa m ON p.idmesa = m.id
     ORDER BY p.id;
 END$$
