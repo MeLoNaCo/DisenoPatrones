@@ -12,6 +12,7 @@ import org.example.repository.IMesaDao;
 import org.example.repository.IPedidoDao;
 import org.example.repository.IReporteDao;
 import org.example.repository.ISucursalDao;
+import org.example.repository.IUsuarioDao;
 import org.example.repository.MotorBD;
 
 /**
@@ -32,6 +33,7 @@ public interface DaoFactory {
     ISucursalDao crearSucursalDao();
     IReporteDao crearReporteDao();
     IInventarioDao crearInventarioDao();
+    IUsuarioDao crearUsuarioDao();
 
     static DaoFactory getActiva() {
         MotorBD motor = ConexionDB.getInstancia().getMotorActivo();

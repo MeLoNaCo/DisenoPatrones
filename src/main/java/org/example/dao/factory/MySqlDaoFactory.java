@@ -10,6 +10,7 @@ import org.example.dao.PedidoDao;
 import org.example.dao.ProductoDao;
 import org.example.dao.ReporteDao;
 import org.example.dao.SucursalDao;
+import org.example.dao.UsuarioDao;
 import org.example.empleadoFactoryMethod.Cargo;
 import org.example.empleadoFactoryMethod.Empleado;
 import org.example.entity.Cliente;
@@ -21,6 +22,7 @@ import org.example.repository.IMesaDao;
 import org.example.repository.IPedidoDao;
 import org.example.repository.IReporteDao;
 import org.example.repository.ISucursalDao;
+import org.example.repository.IUsuarioDao;
 
 /**
  * Familia concreta de DAOs para MySQL Local (XAMPP) usando Stored Procedures.
@@ -75,5 +77,10 @@ public class MySqlDaoFactory implements DaoFactory {
     @Override
     public IInventarioDao crearInventarioDao() {
         return new MySqlInventarioDao();
+    }
+
+    @Override
+    public IUsuarioDao crearUsuarioDao() {
+        return new UsuarioDao();
     }
 }

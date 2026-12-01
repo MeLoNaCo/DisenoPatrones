@@ -1,9 +1,13 @@
 package org.example.view;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import org.example.entity.Sucursal;
+import org.example.entity.Usuario;
 import org.example.repository.ConexionDB;
 import org.example.repository.ModoConexion;
 import org.example.repository.MotorBD;
+import org.example.repository.SesionSucursal;
+import org.example.repository.SesionUsuario;
 import org.example.view.panels.*;
 
 import javax.swing.*;
@@ -23,7 +27,10 @@ public class MainFrame extends JFrame {
     private JButton dbBadgeBtn;
     private PedidoPanel pedidoPanel;
     private SucursalesPanel sucursalesPanel;
+    private MesasPanel mesasPanel;
     private CocinaPanel cocinaPanel;
+    private InventarioPanel inventarioPanel;
+    private RecogerProductosPanel recogerPanel;
     private ReportesPanel reportesPanel;
 
     private final String[] tabs = {
@@ -71,13 +78,14 @@ public class MainFrame extends JFrame {
 
             final int index = i;
             btn.addActionListener(e -> cambiarPestaña(tabName, index));
+            btn.setVisible(SesionUsuario.getInstancia().tieneAccesoPestana(tabName));
             navButtons[i] = btn;
             leftNav.add(btn);
         }
         navbarPanel.add(leftNav, BorderLayout.WEST);
 
-        // Lado Derecho: Indicador/Selector de BD + Sucursal activa
-        JPanel rightInfo = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 12));
+        // Lado Derecho: Indicador/Selector de BD + Sucursal activa + Sesión
+        JPanel rightInfo = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 12));
         rightInfo.setBackground(Color.WHITE);
 
         dbBadgeBtn = new JButton("Verificando BD...");
@@ -87,42 +95,78 @@ public class MainFrame extends JFrame {
         dbBadgeBtn.setToolTipText("Clic para cambiar entre modo Automático, MySQL Local (XAMPP) o Supabase Cloud");
         dbBadgeBtn.addActionListener(e -> mostrarSelectorMotorBD());
 
-        userInfoLabel = new JLabel("Sede: Centro");
-        userInfoLabel.setFont(AppTheme.FONT_REGULAR);
+        Sucursal sucursalInicial = SesionSucursal.getInstancia().getSucursalActiva();
+        String nombreSede = sucursalInicial != null ? sucursalInicial.getNombre().replace("Sucursal ", "") : "Centro";
+        userInfoLabel = new JLabel("Sede: " + nombreSede);
+        userInfoLabel.setFont(AppTheme.FONT_SMALL);
         userInfoLabel.setForeground(AppTheme.TEXT_MUTED);
+
+        JLabel sesionBadge = crearBadgeUsuarioActivo();
+        JButton btnCerrarSesion = new JButton("Salir");
+        btnCerrarSesion.setFont(AppTheme.FONT_SMALL);
+        btnCerrarSesion.setFocusPainted(false);
+        btnCerrarSesion.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnCerrarSesion.setToolTipText("Cerrar sesión actual y volver al login");
+        btnCerrarSesion.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #ffffff; foreground: #dc2626; borderColor: #fecaca; hoverBackground: #fef2f2;");
+        btnCerrarSesion.addActionListener(e -> cerrarSesion());
 
         rightInfo.add(dbBadgeBtn);
         rightInfo.add(userInfoLabel);
+        rightInfo.add(sesionBadge);
+        rightInfo.add(btnCerrarSesion);
         navbarPanel.add(rightInfo, BorderLayout.EAST);
 
         add(navbarPanel, BorderLayout.NORTH);
 
-        // 2. CONTENEDOR MULTI-VISTA
+        // 2. CONTENEDOR MULTI-VISTA (instanciación solo de pestañas permitidas para el rol)
         cardLayout = new CardLayout();
         contentPanel = new JPanel(cardLayout);
         contentPanel.setBackground(AppTheme.BG_MAIN);
 
-        sucursalesPanel = new SucursalesPanel(this);
-        pedidoPanel = new PedidoPanel();
-        cocinaPanel = new CocinaPanel();
-        reportesPanel = new ReportesPanel();
-
-        pedidoPanel.agregarPedidoObserver(cocinaPanel);
-        pedidoPanel.agregarPedidoObserver(new org.example.observer.RegistroPedidoObserver());
-
-        contentPanel.add(sucursalesPanel, "Sucursales");
-        contentPanel.add(pedidoPanel, "Pedido");
-        contentPanel.add(new MesasPanel(), "Mesas");
-        contentPanel.add(cocinaPanel, "Cocina");
-        contentPanel.add(new InventarioPanel(), "Inventario");
-        contentPanel.add(new RecogerProductosPanel(cardLayout, contentPanel), "Recoger productos");
-        contentPanel.add(new MantenimientoPanel(), "Mantenimiento");
-        contentPanel.add(reportesPanel, "Reportes");
+        SesionUsuario sesion = SesionUsuario.getInstancia();
+        if (sesion.tieneAccesoPestana("Sucursales")) {
+            sucursalesPanel = new SucursalesPanel(this);
+            contentPanel.add(sucursalesPanel, "Sucursales");
+        }
+        if (sesion.tieneAccesoPestana("Pedido")) {
+            pedidoPanel = new PedidoPanel();
+            pedidoPanel.agregarPedidoObserver(new org.example.observer.RegistroPedidoObserver());
+            contentPanel.add(pedidoPanel, "Pedido");
+        }
+        if (sesion.tieneAccesoPestana("Mesas")) {
+            mesasPanel = new MesasPanel();
+            contentPanel.add(mesasPanel, "Mesas");
+        }
+        if (sesion.tieneAccesoPestana("Cocina")) {
+            cocinaPanel = new CocinaPanel();
+            if (pedidoPanel != null) {
+                pedidoPanel.agregarPedidoObserver(cocinaPanel);
+            }
+            contentPanel.add(cocinaPanel, "Cocina");
+        }
+        if (sesion.tieneAccesoPestana("Inventario")) {
+            inventarioPanel = new InventarioPanel();
+            contentPanel.add(inventarioPanel, "Inventario");
+        }
+        if (sesion.tieneAccesoPestana("Recoger productos")) {
+            recogerPanel = new RecogerProductosPanel(cardLayout, contentPanel);
+            contentPanel.add(recogerPanel, "Recoger productos");
+        }
+        if (sesion.tieneAccesoPestana("Mantenimiento")) {
+            contentPanel.add(new MantenimientoPanel(), "Mantenimiento");
+        }
+        if (sesion.tieneAccesoPestana("Reportes")) {
+            reportesPanel = new ReportesPanel();
+            contentPanel.add(reportesPanel, "Reportes");
+        }
 
         add(contentPanel, BorderLayout.CENTER);
         AppTheme.styleComboBoxes(contentPanel);
 
-        cambiarPestaña("Sucursales", 0);
+        String tabInicial = SesionUsuario.getInstancia().getPestanaInicial();
+        int idxInicial = buscarIndicePestana(tabInicial);
+        cambiarPestaña(tabs[idxInicial], idxInicial);
         verificarConexionInicialAsync();
     }
 
@@ -196,6 +240,15 @@ public class MainFrame extends JFrame {
                 if (cocinaPanel != null) {
                     cocinaPanel.sincronizarDesdeBD();
                 }
+                if (mesasPanel != null) {
+                    mesasPanel.cargarMesas();
+                }
+                if (inventarioPanel != null) {
+                    inventarioPanel.cargarInventarioDesdeBD();
+                }
+                if (recogerPanel != null) {
+                    recogerPanel.cargarPedidosDesdeBD();
+                }
                 if (reportesPanel != null) {
                     reportesPanel.recargarSucursalesYDatos();
                 }
@@ -203,13 +256,36 @@ public class MainFrame extends JFrame {
         }.execute();
     }
 
+    private int buscarIndicePestana(String tabName) {
+        for (int i = 0; i < tabs.length; i++) {
+            if (tabs[i].equals(tabName) && SesionUsuario.getInstancia().tieneAccesoPestana(tabs[i])) {
+                return i;
+            }
+        }
+        for (int i = 0; i < tabs.length; i++) {
+            if (SesionUsuario.getInstancia().tieneAccesoPestana(tabs[i])) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
     public void cambiarPestaña(String tabName, int index) {
+        if (!SesionUsuario.getInstancia().tieneAccesoPestana(tabName)) {
+            return;
+        }
         cardLayout.show(contentPanel, tabName);
         actualizarEstiloBotonesNav(index);
         if ("Pedido".equals(tabName) && pedidoPanel != null) {
             pedidoPanel.recargarCatalogo();
+        } else if ("Mesas".equals(tabName) && mesasPanel != null) {
+            mesasPanel.cargarMesas();
         } else if ("Cocina".equals(tabName) && cocinaPanel != null) {
             cocinaPanel.sincronizarDesdeBD();
+        } else if ("Inventario".equals(tabName) && inventarioPanel != null) {
+            inventarioPanel.cargarInventarioDesdeBD();
+        } else if ("Recoger productos".equals(tabName) && recogerPanel != null) {
+            recogerPanel.cargarPedidosDesdeBD();
         } else if ("Reportes".equals(tabName) && reportesPanel != null) {
             reportesPanel.recargarSucursalesYDatos();
         }
@@ -231,6 +307,35 @@ public class MainFrame extends JFrame {
         }
     }
 
+    private JLabel crearBadgeUsuarioActivo() {
+        Usuario usuario = SesionUsuario.getInstancia().getUsuarioActivo();
+        String texto = usuario != null
+                ? usuario.getNombreMostrar() + " • " + usuario.getRol().getEtiqueta()
+                : "Modo Invitado";
+        JLabel badge = new JLabel(texto);
+        badge.setFont(AppTheme.FONT_SMALL);
+        badge.setForeground(AppTheme.SECONDARY);
+        badge.setOpaque(true);
+        badge.setBackground(new Color(0xF1, 0xF5, 0xF9));
+        badge.setBorder(new EmptyBorder(4, 9, 4, 9));
+        return badge;
+    }
+
+    private void cerrarSesion() {
+        int confirm = JOptionPane.showConfirmDialog(
+                this,
+                "¿Desea cerrar la sesión actual?",
+                "Cerrar Sesión",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+        if (confirm == JOptionPane.YES_OPTION) {
+            SesionUsuario.getInstancia().cerrarSesion();
+            new LoginFrame().setVisible(true);
+            dispose();
+        }
+    }
+
     public void actualizarSucursalActiva(String nombreSucursal) {
         String limpio = nombreSucursal.replace("Sucursal ", "");
         userInfoLabel.setText("Sede: " + limpio);
@@ -238,6 +343,6 @@ public class MainFrame extends JFrame {
 
     public static void main(String[] args) {
         AppTheme.setupFlatLaf();
-        SwingUtilities.invokeLater(() -> new MainFrame().setVisible(true));
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
     }
 }

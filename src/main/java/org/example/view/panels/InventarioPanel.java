@@ -5,10 +5,13 @@ import org.example.controller.InventarioController;
 import org.example.entity.ItemInventario;
 import org.example.entity.Sucursal;
 import org.example.repository.SesionSucursal;
+import org.example.repository.SesionUsuario;
 import org.example.view.AppTheme;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
@@ -16,6 +19,8 @@ import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 public class InventarioPanel extends JPanel {
 
@@ -23,10 +28,14 @@ public class InventarioPanel extends JPanel {
     private final List<ItemInventario> itemsActuales = new ArrayList<>();
 
     private JLabel title;
+    private JLabel lblResumenFiltro;
     private DefaultTableModel tableModel;
     private JTable table;
     private String filtroActivo = "Todos";
-    private JButton btnFiltroTodos, btnFiltroBajo, btnFiltroAgotado;
+    private JButton btnFiltroTodos, btnFiltroOptimo, btnFiltroBajo, btnFiltroAgotado;
+    private JTextField txtBuscar;
+    private JComboBox<String> cbCategoria;
+    private boolean actualizandoCategorias = false;
 
     public InventarioPanel() {
         setLayout(new BorderLayout(0, 16));
@@ -73,23 +82,76 @@ public class InventarioPanel extends JPanel {
 
         btnActions.add(btnAjuste);
         btnActions.add(btnReg);
+
+        if (!SesionUsuario.getInstancia().puedeEditarInventario()) {
+            title.setText("Control de Inventario (Solo consulta)");
+            btnActions.setVisible(false);
+        }
+
         topHeader.add(btnActions, BorderLayout.EAST);
 
-        // Filtros
-        JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 10));
+        // Barra de filtros: búsqueda + categoría + estado + limpiar
+        JPanel filterBar = new JPanel(new BorderLayout(12, 0));
         filterBar.setBackground(AppTheme.BG_MAIN);
+        filterBar.setBorder(new EmptyBorder(10, 0, 0, 0));
+
+        JPanel leftFilters = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        leftFilters.setBackground(AppTheme.BG_MAIN);
+
+        txtBuscar = new JTextField();
+        txtBuscar.setFont(AppTheme.FONT_REGULAR);
+        txtBuscar.setPreferredSize(new Dimension(220, 34));
+        txtBuscar.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Buscar producto o #ID...");
+        txtBuscar.putClientProperty(FlatClientProperties.STYLE, "arc: 8");
+        txtBuscar.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) { mostrarItemsEnTabla(); }
+            @Override
+            public void removeUpdate(DocumentEvent e) { mostrarItemsEnTabla(); }
+            @Override
+            public void changedUpdate(DocumentEvent e) { mostrarItemsEnTabla(); }
+        });
+
+        cbCategoria = new JComboBox<>(new String[]{"Todas las categorías"});
+        cbCategoria.setPreferredSize(new Dimension(190, 34));
+        AppTheme.styleComboBox(cbCategoria);
+        cbCategoria.addActionListener(e -> {
+            if (!actualizandoCategorias) {
+                mostrarItemsEnTabla();
+            }
+        });
 
         btnFiltroTodos = crearBotonFiltro("Todos", true);
+        btnFiltroOptimo = crearBotonFiltro("Óptimo", false);
         btnFiltroBajo = crearBotonFiltro("Stock Bajo", false);
         btnFiltroAgotado = crearBotonFiltro("Agotados", false);
 
         btnFiltroTodos.addActionListener(e -> aplicarFiltro("Todos"));
+        btnFiltroOptimo.addActionListener(e -> aplicarFiltro("Óptimo"));
         btnFiltroBajo.addActionListener(e -> aplicarFiltro("Stock Bajo"));
         btnFiltroAgotado.addActionListener(e -> aplicarFiltro("Agotados"));
 
-        filterBar.add(btnFiltroTodos);
-        filterBar.add(btnFiltroBajo);
-        filterBar.add(btnFiltroAgotado);
+        JButton btnLimpiar = new JButton("Limpiar");
+        btnLimpiar.setFont(AppTheme.FONT_SMALL);
+        btnLimpiar.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnLimpiar.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #ffffff; foreground: #64748b; borderColor: #e2e8f0; hoverBackground: #f1f5f9;");
+        btnLimpiar.addActionListener(e -> limpiarFiltros());
+
+        leftFilters.add(txtBuscar);
+        leftFilters.add(cbCategoria);
+        leftFilters.add(btnFiltroTodos);
+        leftFilters.add(btnFiltroOptimo);
+        leftFilters.add(btnFiltroBajo);
+        leftFilters.add(btnFiltroAgotado);
+        leftFilters.add(btnLimpiar);
+
+        lblResumenFiltro = new JLabel("Mostrando 0 productos");
+        lblResumenFiltro.setFont(AppTheme.FONT_SMALL);
+        lblResumenFiltro.setForeground(AppTheme.TEXT_MUTED);
+
+        filterBar.add(leftFilters, BorderLayout.WEST);
+        filterBar.add(lblResumenFiltro, BorderLayout.EAST);
 
         JPanel northContainer = new JPanel(new BorderLayout());
         northContainer.setBackground(AppTheme.BG_MAIN);
@@ -171,15 +233,25 @@ public class InventarioPanel extends JPanel {
     private void aplicarFiltro(String filtro) {
         this.filtroActivo = filtro;
         actualizarEstiloBoton(btnFiltroTodos, "Todos".equals(filtro));
+        actualizarEstiloBoton(btnFiltroOptimo, "Óptimo".equals(filtro));
         actualizarEstiloBoton(btnFiltroBajo, "Stock Bajo".equals(filtro));
         actualizarEstiloBoton(btnFiltroAgotado, "Agotados".equals(filtro));
         mostrarItemsEnTabla();
     }
 
+    private void limpiarFiltros() {
+        txtBuscar.setText("");
+        if (cbCategoria.getItemCount() > 0) {
+            cbCategoria.setSelectedIndex(0);
+        }
+        aplicarFiltro("Todos");
+    }
+
     public void cargarInventarioDesdeBD() {
         Sucursal suc = SesionSucursal.getInstancia().getSucursalActiva();
         long idSuc = suc != null ? suc.getId() : 1L;
-        title.setText("Control de Inventario - " + (suc != null ? suc.getNombre() : "Sede Principal"));
+        String sufijo = SesionUsuario.getInstancia().puedeEditarInventario() ? "" : " (Solo consulta)";
+        title.setText("Control de Inventario - " + (suc != null ? suc.getNombre() : "Sede Principal") + sufijo);
 
         new SwingWorker<List<ItemInventario>, Void>() {
             @Override
@@ -192,6 +264,7 @@ public class InventarioPanel extends JPanel {
                 try {
                     itemsActuales.clear();
                     itemsActuales.addAll(get());
+                    actualizarComboCategorias();
                     mostrarItemsEnTabla();
                 } catch (Exception ex) {
                     System.err.println("Error al cargar inventario: " + ex.getMessage());
@@ -200,29 +273,86 @@ public class InventarioPanel extends JPanel {
         }.execute();
     }
 
+    private void actualizarComboCategorias() {
+        String seleccionPrevia = cbCategoria.getSelectedItem() != null
+                ? String.valueOf(cbCategoria.getSelectedItem())
+                : "Todas las categorías";
+
+        Set<String> categorias = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (ItemInventario item : itemsActuales) {
+            if (item.getCategoria() != null && !item.getCategoria().isBlank()) {
+                categorias.add(item.getCategoria().trim());
+            }
+        }
+
+        actualizandoCategorias = true;
+        try {
+            DefaultComboBoxModel<String> model = new DefaultComboBoxModel<>();
+            model.addElement("Todas las categorías");
+            for (String cat : categorias) {
+                model.addElement(cat);
+            }
+            cbCategoria.setModel(model);
+            if (categorias.contains(seleccionPrevia)) {
+                cbCategoria.setSelectedItem(seleccionPrevia);
+            } else {
+                cbCategoria.setSelectedIndex(0);
+            }
+        } finally {
+            actualizandoCategorias = false;
+        }
+    }
+
     private void mostrarItemsEnTabla() {
         tableModel.setRowCount(0);
         int total = itemsActuales.size();
+        int optimos = 0;
         int bajos = 0;
         int agotados = 0;
+        int mostrados = 0;
+
+        String busqueda = txtBuscar != null ? txtBuscar.getText().trim().toLowerCase() : "";
+        String categoriaSel = cbCategoria != null && cbCategoria.getSelectedItem() != null
+                ? String.valueOf(cbCategoria.getSelectedItem())
+                : "Todas las categorías";
+        boolean filtrarCategoria = !"Todas las categorías".equals(categoriaSel);
 
         for (ItemInventario item : itemsActuales) {
             if (item.getStockActual() <= 0) {
                 agotados++;
             } else if (item.getStockActual() <= item.getStockMinimo()) {
                 bajos++;
+            } else {
+                optimos++;
             }
 
-            boolean pasaFiltro = false;
-            if ("Todos".equals(filtroActivo)) {
-                pasaFiltro = true;
+            if (filtrarCategoria) {
+                String catItem = item.getCategoria() != null ? item.getCategoria().trim() : "";
+                if (!catItem.equalsIgnoreCase(categoriaSel)) {
+                    continue;
+                }
+            }
+
+            if (!busqueda.isEmpty()) {
+                String nombre = item.getNombreProducto() != null ? item.getNombreProducto().toLowerCase() : "";
+                String idStr = "#" + item.getIdProducto();
+                if (!nombre.contains(busqueda) && !idStr.contains(busqueda) && !String.valueOf(item.getIdProducto()).contains(busqueda)) {
+                    continue;
+                }
+            }
+
+            boolean pasaEstado;
+            if ("Óptimo".equals(filtroActivo)) {
+                pasaEstado = item.getStockActual() > item.getStockMinimo();
             } else if ("Stock Bajo".equals(filtroActivo)) {
-                pasaFiltro = item.getStockActual() > 0 && item.getStockActual() <= item.getStockMinimo();
+                pasaEstado = item.getStockActual() > 0 && item.getStockActual() <= item.getStockMinimo();
             } else if ("Agotados".equals(filtroActivo)) {
-                pasaFiltro = item.getStockActual() <= 0;
+                pasaEstado = item.getStockActual() <= 0;
+            } else {
+                pasaEstado = true;
             }
 
-            if (pasaFiltro) {
+            if (pasaEstado) {
                 tableModel.addRow(new Object[]{
                         "#" + item.getIdProducto(),
                         item.getNombreProducto(),
@@ -233,12 +363,17 @@ public class InventarioPanel extends JPanel {
                         item.getEstadoStock(),
                         item.isDisponible() ? "Disponible" : "Agotado"
                 });
+                mostrados++;
             }
         }
 
         btnFiltroTodos.setText("Todos (" + total + ")");
+        btnFiltroOptimo.setText("Óptimo (" + optimos + ")");
         btnFiltroBajo.setText("Stock Bajo (" + bajos + ")");
         btnFiltroAgotado.setText("Agotados (" + agotados + ")");
+        if (lblResumenFiltro != null) {
+            lblResumenFiltro.setText("Mostrando " + mostrados + " de " + total);
+        }
     }
 
     private ItemInventario obtenerItemSeleccionado() {

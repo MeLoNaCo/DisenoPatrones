@@ -11,6 +11,7 @@ CREATE DATABASE IF NOT EXISTS restaurante_db
 USE restaurante_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS usuario;
 DROP TABLE IF EXISTS encuesta_reclamo;
 DROP TABLE IF EXISTS historial_estado;
 DROP TABLE IF EXISTS reparto;
@@ -213,6 +214,22 @@ CREATE TABLE encuesta_reclamo (
     fecha_registro TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     CONSTRAINT fk_encuesta_pedido FOREIGN KEY (idpedido) REFERENCES pedido(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- 16. usuario (Credenciales y roles de acceso POS)
+CREATE TABLE usuario (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    username VARCHAR(60) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    nombre_mostrar VARCHAR(120) NOT NULL,
+    rol VARCHAR(30) NOT NULL DEFAULT 'CAJERO',
+    idsucursal BIGINT NULL,
+    idempleado INT NULL,
+    activo TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_usuario_username (username),
+    CONSTRAINT fk_usuario_sucursal FOREIGN KEY (idsucursal) REFERENCES sucursal(id) ON DELETE SET NULL,
+    CONSTRAINT fk_usuario_empleado FOREIGN KEY (idempleado) REFERENCES empleado(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE INDEX idx_pedido_sucursal_fecha ON pedido (idsucursal, fecha_creacion);
@@ -678,6 +695,35 @@ BEGIN
     ORDER BY d.id;
 END$$
 
+-- Usuario SPs
+CREATE PROCEDURE sp_usuario_buscar_por_username(IN p_username VARCHAR(60))
+BEGIN
+    SELECT id, username, password_hash, nombre_mostrar, rol, idsucursal, idempleado, activo
+    FROM usuario
+    WHERE LOWER(TRIM(username)) = LOWER(TRIM(p_username));
+END$$
+
+CREATE PROCEDURE sp_usuario_listar()
+BEGIN
+    SELECT id, username, password_hash, nombre_mostrar, rol, idsucursal, idempleado, activo
+    FROM usuario
+    ORDER BY id;
+END$$
+
+CREATE PROCEDURE sp_usuario_insertar(IN p_username VARCHAR(60), IN p_password_hash VARCHAR(255),
+                                     IN p_nombre_mostrar VARCHAR(120), IN p_rol VARCHAR(30),
+                                     IN p_idsucursal BIGINT, IN p_idempleado INT, IN p_activo TINYINT(1))
+BEGIN
+    INSERT INTO usuario (username, password_hash, nombre_mostrar, rol, idsucursal, idempleado, activo)
+    VALUES (LOWER(TRIM(p_username)), p_password_hash, TRIM(p_nombre_mostrar), UPPER(TRIM(p_rol)),
+            p_idsucursal, p_idempleado, p_activo);
+END$$
+
+CREATE PROCEDURE sp_usuario_actualizar_estado(IN p_id BIGINT, IN p_activo TINYINT(1))
+BEGIN
+    UPDATE usuario SET activo = p_activo WHERE id = p_id;
+END$$
+
 DELIMITER ;
 
 -- ============================================================================
@@ -790,3 +836,10 @@ INSERT INTO historial_estado (idpedido, estado, area, idempleado) VALUES
 (1, 'Entregado', 'SALON', 1),
 (2, 'Pendiente', 'POS', NULL),
 (2, 'Listo para entrega', 'COCINA', 2);
+
+-- Usuarios semilla (contraseñas con hash PBKDF2: admin->admin123, cajero/mesero/cocinero->1234)
+INSERT INTO usuario (username, password_hash, nombre_mostrar, rol, idsucursal, idempleado, activo) VALUES
+('admin', 'pbkdf2:Qc3n2Pl4dBjXsXHRsiHLyQ==:x6YkWiP+f8vQNaSmWL3byMXUyJHa+B0LWlYTrz8EGpE=', 'Administrador', 'ADMIN', NULL, NULL, 1),
+('cajero', 'pbkdf2:x/wNMaUwGxCs40yx6m9mGQ==:jcmd1pjebkW0cUdK/I8sY9DGAisZ2NA7zI1M03O+E68=', 'Carla Ruiz', 'CAJERO', 1, 3, 1),
+('mesero', 'pbkdf2:J1D1SvAdWfon/kZFbVJhKg==:lZz6/F350m3DfKDkLS1uk37WL/XV+P62P+Yx2vhR31I=', 'Ana Torres', 'MESERO', 1, 1, 1),
+('cocinero', 'pbkdf2:4jKmKL85NGBhpeb4DYRk1A==:/zzKcJyOYxL5Vmr1fCK0MViHgsx3sq6b9/0t4FkV/vE=', 'Bruno Díaz', 'COCINERO', 1, 2, 1);

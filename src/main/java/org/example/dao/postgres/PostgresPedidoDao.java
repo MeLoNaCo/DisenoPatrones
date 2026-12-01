@@ -2,12 +2,14 @@ package org.example.dao.postgres;
 
 import org.example.dao.PedidoDao;
 import org.example.entity.DetallePedido;
+import org.example.entity.EstadoMesa;
 import org.example.entity.Mesa;
 import org.example.entity.Pedido;
 import org.example.repository.ConexionDB;
 import org.example.repository.IPedidoDao;
 
 import java.math.BigDecimal;
+import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -16,12 +18,17 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class PostgresPedidoDao implements IPedidoDao {
 
     private static final String SELECT_PEDIDO =
-            "SELECT id, idsucursal, idmesa, canal, descuento, metodo_pago, estado, fecha_estado, total, fecha_creacion FROM pedido";
+            "SELECT p.id, p.idsucursal, p.idmesa, " +
+                    "m.numero AS mesa_numero, m.capacidad AS mesa_capacidad, m.activa AS mesa_activa, m.estado AS mesa_estado, " +
+                    "p.canal, p.descuento, p.metodo_pago, p.estado, p.fecha_estado, p.total, p.fecha_creacion " +
+                    "FROM pedido p LEFT JOIN mesa m ON p.idmesa = m.id";
 
     @Override
     public void create(Pedido o) throws Exception {
@@ -143,44 +150,151 @@ public class PostgresPedidoDao implements IPedidoDao {
     @Override
     public Pedido find(Object o) throws Exception {
         int id = o instanceof Number ? ((Number) o).intValue() : Integer.parseInt(String.valueOf(o));
-        try (Connection cn = ConexionDB.getConnection();
-             PreparedStatement ps = cn.prepareStatement(SELECT_PEDIDO + " WHERE id = ?")) {
-            ps.setInt(1, id);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return leerPedido(cn, rs);
-                }
-            }
-        }
-        return null;
+        List<Pedido> res = cargarPedidosEnLote(SELECT_PEDIDO + " WHERE p.id = ?", id);
+        return res.isEmpty() ? null : res.get(0);
     }
 
     @Override
     public List<Pedido> readAll() throws Exception {
+        return cargarPedidosEnLote(SELECT_PEDIDO + " ORDER BY p.id");
+    }
+
+    @Override
+    public List<Pedido> listarActivosPorSucursal(long idSucursal) throws Exception {
+        return cargarPedidosEnLote(
+                SELECT_PEDIDO + " WHERE p.idsucursal = ? AND LOWER(p.estado) <> 'entregado' ORDER BY p.id",
+                idSucursal
+        );
+    }
+
+    @Override
+    public List<Pedido> readByEstado(String estado) throws Exception {
+        return cargarPedidosEnLote(SELECT_PEDIDO + " WHERE LOWER(p.estado) = LOWER(?) ORDER BY p.id", estado);
+    }
+
+    private List<Pedido> cargarPedidosEnLote(String sqlPedidos, Object... params) throws Exception {
         List<Pedido> lista = new ArrayList<>();
         try (Connection cn = ConexionDB.getConnection();
-             PreparedStatement ps = cn.prepareStatement(SELECT_PEDIDO + " ORDER BY id");
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                lista.add(leerPedido(cn, rs));
+             PreparedStatement ps = cn.prepareStatement(sqlPedidos)) {
+            for (int i = 0; i < params.length; i++) {
+                ps.setObject(i + 1, params[i]);
+            }
+
+            List<RowPedido> filas = new ArrayList<>();
+            List<Integer> ids = new ArrayList<>();
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    RowPedido fila = leerFilaPedido(rs);
+                    filas.add(fila);
+                    ids.add(fila.id);
+                }
+            }
+
+            if (filas.isEmpty()) {
+                return lista;
+            }
+
+            Map<Integer, List<DetallePedido>> detallesPorPedido = cargarDetallesEnLote(cn, ids);
+            for (RowPedido f : filas) {
+                Pedido pedido = new Pedido(
+                        f.id,
+                        detallesPorPedido.getOrDefault(f.id, new ArrayList<>()),
+                        PedidoDao.crearCanal(f.canal),
+                        PedidoDao.crearDescuento(f.descuento),
+                        PedidoDao.crearMetodoPago(f.metodoPago)
+                );
+                pedido.setMesa(f.mesa);
+                pedido.setEstado(PedidoDao.crearEstado(f.estado));
+                if (f.fechaEstado != null) {
+                    pedido.setFechaEstado(f.fechaEstado);
+                }
+                if (f.idSucursal != null) {
+                    pedido.setIdSucursal(f.idSucursal);
+                }
+                if (f.total != null && f.total.compareTo(BigDecimal.ZERO) > 0) {
+                    pedido.setTotal(f.total);
+                }
+                if (f.fechaCreacion != null) {
+                    pedido.setFechaCreacion(f.fechaCreacion);
+                }
+                lista.add(pedido);
             }
         }
         return lista;
     }
 
-    @Override
-    public List<Pedido> readByEstado(String estado) throws Exception {
-        List<Pedido> lista = new ArrayList<>();
-        try (Connection cn = ConexionDB.getConnection();
-             PreparedStatement ps = cn.prepareStatement(SELECT_PEDIDO + " WHERE LOWER(estado) = LOWER(?) ORDER BY id")) {
-            ps.setString(1, estado);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    lista.add(leerPedido(cn, rs));
+    private RowPedido leerFilaPedido(ResultSet rs) throws SQLException {
+        RowPedido f = new RowPedido();
+        f.id = rs.getInt("id");
+        long idSuc = rs.getLong("idsucursal");
+        f.idSucursal = rs.wasNull() ? null : idSuc;
+
+        long idMesa = rs.getLong("idmesa");
+        if (!rs.wasNull()) {
+            int numero = rs.getInt("mesa_numero");
+            int capacidad = Math.max(1, rs.getInt("mesa_capacidad"));
+            Mesa mesa = new Mesa(idMesa, numero, capacidad);
+            mesa.setActiva(rs.getBoolean("mesa_activa"));
+            String estMesa = rs.getString("mesa_estado");
+            if (estMesa != null) {
+                try {
+                    mesa.setEstado(EstadoMesa.valueOf(estMesa.trim().toUpperCase()));
+                } catch (IllegalArgumentException ignored) {
                 }
             }
+            f.mesa = mesa;
         }
-        return lista;
+
+        f.canal = rs.getString("canal");
+        f.descuento = rs.getString("descuento");
+        f.metodoPago = rs.getString("metodo_pago");
+        f.estado = rs.getString("estado");
+        Timestamp tsEstado = rs.getTimestamp("fecha_estado");
+        f.fechaEstado = tsEstado != null ? tsEstado.toLocalDateTime() : null;
+        f.total = rs.getBigDecimal("total");
+        Timestamp tsCreacion = rs.getTimestamp("fecha_creacion");
+        f.fechaCreacion = tsCreacion != null ? tsCreacion.toLocalDateTime() : null;
+        return f;
+    }
+
+    private Map<Integer, List<DetallePedido>> cargarDetallesEnLote(Connection cn, List<Integer> ids) throws SQLException {
+        Map<Integer, List<DetallePedido>> mapa = new LinkedHashMap<>();
+        String sql = "SELECT d.idpedido, p.id, p.nombre, p.precio AS precio_base, " +
+                "COALESCE(d.precio_unitario, p.precio) AS precio, " +
+                "COALESCE(d.costo_extra, 0) AS costo_extra, d.modificaciones, " +
+                "c.id AS idcategoria, c.nombre AS categoria, c.activa, d.cantidad " +
+                "FROM detalle_pedido d " +
+                "INNER JOIN producto p ON d.idproducto = p.id " +
+                "INNER JOIN categoria c ON p.idcategoria = c.id " +
+                "WHERE d.idpedido = ANY(?) " +
+                "ORDER BY d.idpedido, d.id";
+        Array idArray = cn.createArrayOf("integer", ids.toArray(new Integer[0]));
+        try (PreparedStatement ps = cn.prepareStatement(sql)) {
+            ps.setArray(1, idArray);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int idPedido = rs.getInt("idpedido");
+                    mapa.computeIfAbsent(idPedido, k -> new ArrayList<>())
+                            .add(PedidoDao.construirDetalleDesdeRow(rs));
+                }
+            }
+        } finally {
+            idArray.free();
+        }
+        return mapa;
+    }
+
+    private static final class RowPedido {
+        int id;
+        Long idSucursal;
+        Mesa mesa;
+        String canal;
+        String descuento;
+        String metodoPago;
+        String estado;
+        LocalDateTime fechaEstado;
+        BigDecimal total;
+        LocalDateTime fechaCreacion;
     }
 
     private void validarMesaActiva(Connection cn, Mesa mesa) throws SQLException {
@@ -222,63 +336,5 @@ public class PostgresPedidoDao implements IPedidoDao {
             ps.setString(3, area);
             ps.executeUpdate();
         }
-    }
-
-    private Pedido leerPedido(Connection cn, ResultSet rs) throws Exception {
-        int id = rs.getInt("id");
-        long idMesa = rs.getLong("idmesa");
-        Mesa mesa = null;
-        if (!rs.wasNull()) {
-            mesa = new PostgresMesaDao().find(idMesa);
-        }
-
-        Pedido pedido = new Pedido(
-                id,
-                cargarDetalles(cn, id),
-                PedidoDao.crearCanal(rs.getString("canal")),
-                PedidoDao.crearDescuento(rs.getString("descuento")),
-                PedidoDao.crearMetodoPago(rs.getString("metodo_pago"))
-        );
-        pedido.setMesa(mesa);
-        pedido.setEstado(PedidoDao.crearEstado(rs.getString("estado")));
-
-        Timestamp tsEstado = rs.getTimestamp("fecha_estado");
-        if (tsEstado != null) {
-            pedido.setFechaEstado(tsEstado.toLocalDateTime());
-        }
-        long idSuc = rs.getLong("idsucursal");
-        if (!rs.wasNull()) {
-            pedido.setIdSucursal(idSuc);
-        }
-        BigDecimal total = rs.getBigDecimal("total");
-        if (total != null && total.compareTo(BigDecimal.ZERO) > 0) {
-            pedido.setTotal(total);
-        }
-        Timestamp tsCreacion = rs.getTimestamp("fecha_creacion");
-        if (tsCreacion != null) {
-            pedido.setFechaCreacion(tsCreacion.toLocalDateTime());
-        }
-        return pedido;
-    }
-
-    private List<DetallePedido> cargarDetalles(Connection cn, int idPedido) throws SQLException {
-        List<DetallePedido> detalles = new ArrayList<>();
-        String sql = "SELECT p.id, p.nombre, p.precio AS precio_base, " +
-                "COALESCE(d.precio_unitario, p.precio) AS precio, " +
-                "COALESCE(d.costo_extra, 0) AS costo_extra, d.modificaciones, " +
-                "c.id AS idcategoria, c.nombre AS categoria, c.activa, d.cantidad " +
-                "FROM detalle_pedido d " +
-                "INNER JOIN producto p ON d.idproducto = p.id " +
-                "INNER JOIN categoria c ON p.idcategoria = c.id " +
-                "WHERE d.idpedido = ? ORDER BY d.id";
-        try (PreparedStatement ps = cn.prepareStatement(sql)) {
-            ps.setInt(1, idPedido);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    detalles.add(PedidoDao.construirDetalleDesdeRow(rs));
-                }
-            }
-        }
-        return detalles;
     }
 }

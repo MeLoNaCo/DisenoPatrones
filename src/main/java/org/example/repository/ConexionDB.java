@@ -5,22 +5,43 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Properties;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Patron Creacional: SINGLETON + Failover Resiliente Multi-Motor.
+ * Patron Creacional: SINGLETON + Failover Resiliente Multi-Motor + Mini-Pool de Conexiones.
  * Permite trabajar con MySQL local (XAMPP) y hacer conmutacion automatica
- * hacia PostgreSQL en la nube (Supabase) si el servidor local no esta disponible.
+ * hacia PostgreSQL en la nube (Supabase) si el servidor local no esta disponible,
+ * reutilizando conexiones abiertas para reducir latencia TLS en redes lentas.
  */
 public class ConexionDB {
+
+    private static final int MAX_POOL_SIZE = 4;
+    private static final long VALIDATE_IDLE_MS = 15_000L;
+    private static final long MAX_IDLE_MS = 120_000L;
+
+    private static final class PooledEntry {
+        final Connection conn;
+        final long lastUsedMs;
+
+        PooledEntry(Connection conn, long lastUsedMs) {
+            this.conn = conn;
+            this.lastUsedMs = lastUsedMs;
+        }
+    }
 
     private static volatile ConexionDB instancia;
 
     private final Properties props = new Properties();
+    private final ConcurrentLinkedDeque<PooledEntry> poolMysql = new ConcurrentLinkedDeque<>();
+    private final ConcurrentLinkedDeque<PooledEntry> poolPostgres = new ConcurrentLinkedDeque<>();
     private ModoConexion modoConfigurado = ModoConexion.AUTO;
     private volatile MotorBD motorActivo = null;
     private volatile boolean conectado = false;
@@ -28,6 +49,7 @@ public class ConexionDB {
 
     private ConexionDB() {
         cargarPropiedades();
+        Runtime.getRuntime().addShutdownHook(new Thread(this::vaciarPools));
     }
 
     public static ConexionDB getInstancia() {
@@ -90,6 +112,7 @@ public class ConexionDB {
 
     public synchronized void cambiarModo(ModoConexion nuevoModo) {
         if (nuevoModo != null) {
+            vaciarPools();
             this.modoConfigurado = nuevoModo;
             this.motorActivo = null;
             this.conectado = false;
@@ -149,14 +172,14 @@ public class ConexionDB {
         }
 
         if (modoConfigurado == ModoConexion.MYSQL_LOCAL) {
-            Connection cn = conectarMySql();
+            Connection cn = obtenerConexionPool(MotorBD.MYSQL);
             conectado = true;
             motorActivo = MotorBD.MYSQL;
             return cn;
         }
 
         if (modoConfigurado == ModoConexion.SUPABASE_CLOUD) {
-            Connection cn = conectarPostgres();
+            Connection cn = obtenerConexionPool(MotorBD.POSTGRESQL);
             conectado = true;
             motorActivo = MotorBD.POSTGRESQL;
             return cn;
@@ -165,24 +188,24 @@ public class ConexionDB {
         // Modo AUTO: intenta el motor activo; si cae en caliente, intenta el respaldo
         if (motorActivo == MotorBD.MYSQL) {
             try {
-                Connection cn = conectarMySql();
+                Connection cn = obtenerConexionPool(MotorBD.MYSQL);
                 conectado = true;
                 return cn;
             } catch (SQLException ex) {
                 System.err.println("[ConexionDB] Falló MySQL local en caliente, intentando Supabase...");
-                Connection cnCloud = conectarPostgres();
+                Connection cnCloud = obtenerConexionPool(MotorBD.POSTGRESQL);
                 motorActivo = MotorBD.POSTGRESQL;
                 conectado = true;
                 return cnCloud;
             }
         } else {
             try {
-                Connection cn = conectarPostgres();
+                Connection cn = obtenerConexionPool(MotorBD.POSTGRESQL);
                 conectado = true;
                 motorActivo = MotorBD.POSTGRESQL;
                 return cn;
             } catch (SQLException ex) {
-                Connection cnLocal = conectarMySql();
+                Connection cnLocal = obtenerConexionPool(MotorBD.MYSQL);
                 motorActivo = MotorBD.MYSQL;
                 conectado = true;
                 return cnLocal;
@@ -190,8 +213,115 @@ public class ConexionDB {
         }
     }
 
+    private Connection obtenerConexionPool(MotorBD motor) throws SQLException, ClassNotFoundException {
+        ConcurrentLinkedDeque<PooledEntry> pool = poolPara(motor);
+        long ahora = System.currentTimeMillis();
+        PooledEntry entry;
+        while ((entry = pool.pollFirst()) != null) {
+            if (ahora - entry.lastUsedMs > MAX_IDLE_MS) {
+                cerrarSilencioso(entry.conn);
+                continue;
+            }
+            try {
+                if (entry.conn.isClosed()) {
+                    continue;
+                }
+                if (ahora - entry.lastUsedMs > VALIDATE_IDLE_MS && !entry.conn.isValid(1)) {
+                    cerrarSilencioso(entry.conn);
+                    continue;
+                }
+                return envolverParaPool(entry.conn, motor);
+            } catch (SQLException ex) {
+                cerrarSilencioso(entry.conn);
+            }
+        }
+        Connection nueva = motor == MotorBD.POSTGRESQL ? conectarPostgres() : conectarMySql();
+        return envolverParaPool(nueva, motor);
+    }
+
+    private Connection envolverParaPool(Connection real, MotorBD motor) {
+        AtomicBoolean cerrado = new AtomicBoolean(false);
+        return (Connection) Proxy.newProxyInstance(
+                Connection.class.getClassLoader(),
+                new Class<?>[]{Connection.class},
+                (proxy, method, args) -> {
+                    String name = method.getName();
+                    if ("close".equals(name)) {
+                        if (cerrado.compareAndSet(false, true)) {
+                            devolverAlPool(real, motor);
+                        }
+                        return null;
+                    }
+                    if ("isClosed".equals(name)) {
+                        return cerrado.get() || real.isClosed();
+                    }
+                    if (cerrado.get()) {
+                        throw new SQLException("La conexión ya fue cerrada.");
+                    }
+                    try {
+                        return method.invoke(real, args);
+                    } catch (InvocationTargetException ex) {
+                        throw ex.getTargetException();
+                    }
+                }
+        );
+    }
+
+    private void devolverAlPool(Connection real, MotorBD motor) {
+        if (real == null) {
+            return;
+        }
+        try {
+            if (real.isClosed()) {
+                return;
+            }
+            if (!real.getAutoCommit()) {
+                try {
+                    real.rollback();
+                } catch (SQLException ignored) {
+                }
+                real.setAutoCommit(true);
+            }
+            ConcurrentLinkedDeque<PooledEntry> pool = poolPara(motor);
+            if (pool.size() >= MAX_POOL_SIZE) {
+                cerrarSilencioso(real);
+                return;
+            }
+            pool.offerFirst(new PooledEntry(real, System.currentTimeMillis()));
+        } catch (SQLException ex) {
+            cerrarSilencioso(real);
+        }
+    }
+
+    private ConcurrentLinkedDeque<PooledEntry> poolPara(MotorBD motor) {
+        return motor == MotorBD.POSTGRESQL ? poolPostgres : poolMysql;
+    }
+
+    private void vaciarPools() {
+        vaciarPool(poolMysql);
+        vaciarPool(poolPostgres);
+    }
+
+    private void vaciarPool(ConcurrentLinkedDeque<PooledEntry> pool) {
+        PooledEntry entry;
+        while ((entry = pool.pollFirst()) != null) {
+            cerrarSilencioso(entry.conn);
+        }
+    }
+
+    private void cerrarSilencioso(Connection cn) {
+        if (cn != null) {
+            try {
+                cn.close();
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
     private boolean probarYActivarMySql(boolean estricto) {
-        try (Connection cn = conectarMySql()) {
+        try {
+            Connection cn = conectarMySql();
+            devolverAlPool(cn, MotorBD.MYSQL);
             motorActivo = MotorBD.MYSQL;
             conectado = true;
             ultimoDetalleEstado = "Conectado a MySQL Local";
@@ -207,7 +337,9 @@ public class ConexionDB {
     }
 
     private boolean probarYActivarPostgres(boolean estricto) {
-        try (Connection cn = conectarPostgres()) {
+        try {
+            Connection cn = conectarPostgres();
+            devolverAlPool(cn, MotorBD.POSTGRESQL);
             motorActivo = MotorBD.POSTGRESQL;
             conectado = true;
             ultimoDetalleEstado = "Conectado a Supabase PostgreSQL";

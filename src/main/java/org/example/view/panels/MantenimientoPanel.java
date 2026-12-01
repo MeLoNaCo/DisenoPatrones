@@ -11,9 +11,14 @@ import org.example.controller.CategoriaController;
 import org.example.controller.EmpleadoController;
 import org.example.controller.MesaController;
 import org.example.controller.ProductoController;
+import org.example.controller.SucursalController;
+import org.example.controller.UsuarioController;
 import org.example.entity.Categoria;
 import org.example.entity.Mesa;
 import org.example.entity.Producto;
+import org.example.entity.RolSistema;
+import org.example.entity.Sucursal;
+import org.example.entity.Usuario;
 import org.example.view.AppTheme;
 
 import javax.swing.*;
@@ -42,9 +47,12 @@ public class MantenimientoPanel extends JPanel {
     private List<Categoria> categorias = new ArrayList<>();
     private List<Cargo> cargos = new ArrayList<>();
     private List<Mesa> mesas = new ArrayList<>();
+    private List<Usuario> usuarios = new ArrayList<>();
+    private List<Sucursal> sucursales = new ArrayList<>();
     private final List<String[]> inventario = new ArrayList<>();
     private JButton btnDesactivarMesa;
     private JButton btnAsignarMesero;
+    private JButton btnEstadoUsuario;
     private JComboBox<Empleado> cbEmpleadosMesero;
 
     public MantenimientoPanel() {
@@ -55,7 +63,12 @@ public class MantenimientoPanel extends JPanel {
         cargarInventarioDemo();
         initUI();
         AppTheme.styleComboBoxes(this);
-        cargarDatosDesdeBD();
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentShown(java.awt.event.ComponentEvent e) {
+                cargarDatosDesdeBD();
+            }
+        });
     }
 
     private void initUI() {
@@ -126,6 +139,10 @@ public class MantenimientoPanel extends JPanel {
         btnAsignarMesero.addActionListener(e -> asignarMesero());
         acciones.add(btnAsignarMesero);
 
+        btnEstadoUsuario = botonSecundario("Activar / Desactivar");
+        btnEstadoUsuario.addActionListener(e -> cambiarEstadoUsuario());
+        acciones.add(btnEstadoUsuario);
+
         header.add(acciones, BorderLayout.EAST);
 
         // Submenú entidades + estado
@@ -180,6 +197,8 @@ public class MantenimientoPanel extends JPanel {
                     empleados = new EmpleadoController().EmpleadoListar();
                     cargos = new CargoController().CargoListar();
                     mesas = new MesaController().MesaListar();
+                    sucursales = new SucursalController().SucursalListarActivas();
+                    usuarios = cargarUsuariosSeguro();
                 } catch (Exception ex) {
                     error = ex;
                 }
@@ -237,7 +256,7 @@ public class MantenimientoPanel extends JPanel {
 
     private void actualizarSubmenu() {
         subMenu.removeAll();
-        String[] tabs = {"Productos", "Mesas", "Inventario", "Empleados"};
+        String[] tabs = {"Productos", "Mesas", "Inventario", "Empleados", "Usuarios"};
         for (String tab : tabs) {
             JButton b = new JButton(tab + " (" + contar(tab) + ")");
             b.setFont(AppTheme.FONT_BOLD);
@@ -267,6 +286,8 @@ public class MantenimientoPanel extends JPanel {
                 return inventario.size();
             case "Empleados":
                 return empleados.size();
+            case "Usuarios":
+                return usuarios.size();
             default:
                 return 0;
         }
@@ -275,10 +296,12 @@ public class MantenimientoPanel extends JPanel {
     private void actualizarBotonAccion() {
         boolean esProductos = "Productos".equals(tabActiva);
         boolean esMesas = "Mesas".equals(tabActiva);
+        boolean esUsuarios = "Usuarios".equals(tabActiva);
         btnCombo.setVisible(esProductos);
         btnDesactivarMesa.setVisible(esMesas);
         cbEmpleadosMesero.setVisible(esMesas);
         btnAsignarMesero.setVisible(esMesas);
+        btnEstadoUsuario.setVisible(esUsuarios);
         switch (tabActiva) {
             case "Productos":
                 btnAccion.setText("+ Nuevo Producto");
@@ -291,6 +314,9 @@ public class MantenimientoPanel extends JPanel {
                 break;
             case "Empleados":
                 btnAccion.setText("+ Nuevo Empleado");
+                break;
+            case "Usuarios":
+                btnAccion.setText("+ Nuevo Usuario");
                 break;
         }
     }
@@ -322,6 +348,9 @@ public class MantenimientoPanel extends JPanel {
                 for (String[] i : inventario) {
                     model.addRow(i);
                 }
+                break;
+            case "Usuarios":
+                model = modeloUsuarios();
                 break;
             default:
                 model = modeloEmpleados();
@@ -373,6 +402,43 @@ public class MantenimientoPanel extends JPanel {
         return model;
     }
 
+    private List<Usuario> cargarUsuariosSeguro() {
+        try {
+            return new UsuarioController().listarUsuarios();
+        } catch (Exception ex) {
+            return new ArrayList<>();
+        }
+    }
+
+    private DefaultTableModel modeloUsuarios() {
+        DefaultTableModel model = new DefaultTableModel(
+                new Object[]{"ID", "Usuario", "Nombre", "Rol", "Sede asignada", "Estado"}, 0) {
+            @Override
+            public boolean isCellEditable(int r, int c) { return false; }
+        };
+        for (Usuario u : usuarios) {
+            String nombreSede = "Todas (Multi-sede)";
+            if (u.getIdSucursal() != null) {
+                nombreSede = "Sede #" + u.getIdSucursal();
+                for (Sucursal s : sucursales) {
+                    if (s.getId() != null && s.getId().equals(u.getIdSucursal())) {
+                        nombreSede = s.getNombre();
+                        break;
+                    }
+                }
+            }
+            model.addRow(new Object[]{
+                    "#USR-" + String.format("%03d", u.getId()),
+                    u.getUsername(),
+                    u.getNombreMostrar(),
+                    u.getRol().getEtiqueta(),
+                    nombreSede,
+                    u.isActivo() ? "Activo" : "Inactivo"
+            });
+        }
+        return model;
+    }
+
     // ------------------------------------------------------------------
     // Formularios
     // ------------------------------------------------------------------
@@ -389,6 +455,9 @@ public class MantenimientoPanel extends JPanel {
         } else if ("Empleados".equals(tabActiva)) {
             titulo = "Registrar Empleado";
             form = formularioEmpleado();
+        } else if ("Usuarios".equals(tabActiva)) {
+            titulo = "Registrar Usuario de Acceso";
+            form = formularioUsuario();
         } else {
             titulo = "Registrar Producto";
             form = formularioProducto();
@@ -763,6 +832,75 @@ public class MantenimientoPanel extends JPanel {
             }
         }));
         return form;
+    }
+
+    private JPanel formularioUsuario() {
+        JTextField txtUsername = campo();
+        JPasswordField txtPassword = new JPasswordField();
+        txtPassword.setPreferredSize(new Dimension(300, 30));
+        txtPassword.setFont(AppTheme.FONT_REGULAR);
+        txtPassword.putClientProperty(FlatClientProperties.STYLE, "showRevealButton: true");
+
+        JTextField txtNombre = campo();
+        JComboBox<RolSistema> cbRol = new JComboBox<>(RolSistema.values());
+        cbRol.setPreferredSize(new Dimension(300, 30));
+
+        DefaultComboBoxModel<Sucursal> sucModel = new DefaultComboBoxModel<>();
+        sucModel.addElement(null);
+        for (Sucursal s : sucursales) {
+            sucModel.addElement(s);
+        }
+        JComboBox<Sucursal> cbSucursal = new JComboBox<>(sucModel);
+        cbSucursal.setPreferredSize(new Dimension(300, 30));
+        cbSucursal.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> l, Object value, int index, boolean sel, boolean focus) {
+                super.getListCellRendererComponent(l, value, index, sel, focus);
+                setText(value instanceof Sucursal ? ((Sucursal) value).getNombre() : "Todas (Multi-sede)");
+                return this;
+            }
+        });
+
+        JPanel form = formularioBase();
+        form.add(fila("Usuario", txtUsername));
+        form.add(fila("Contraseña", txtPassword));
+        form.add(fila("Nombre visible", txtNombre));
+        form.add(fila("Rol", cbRol));
+        form.add(fila("Sucursal", cbSucursal));
+        form.add(botonesFormulario(() -> {
+            try {
+                String username = txtUsername.getText().trim();
+                String password = new String(txtPassword.getPassword());
+                String nombre = txtNombre.getText().trim();
+                RolSistema rol = (RolSistema) cbRol.getSelectedItem();
+                Sucursal suc = (Sucursal) cbSucursal.getSelectedItem();
+                Long idSuc = suc != null ? suc.getId() : null;
+                new UsuarioController().crearUsuario(username, password, nombre, rol, idSuc, null);
+                cargarDatosDesdeBD();
+            } catch (Exception ex) {
+                error("No se pudo registrar el usuario: " + ex.getMessage());
+            }
+        }));
+        return form;
+    }
+
+    private void cambiarEstadoUsuario() {
+        Component view = tableScroll.getViewport().getView();
+        if (!(view instanceof JTable)) {
+            return;
+        }
+        int fila = ((JTable) view).getSelectedRow();
+        if (fila < 0 || fila >= usuarios.size()) {
+            error("Seleccione un usuario de la tabla.");
+            return;
+        }
+        Usuario seleccionado = usuarios.get(fila);
+        try {
+            new UsuarioController().cambiarEstado(seleccionado.getId(), !seleccionado.isActivo());
+            cargarDatosDesdeBD();
+        } catch (Exception ex) {
+            error("No se pudo actualizar el estado del usuario: " + ex.getMessage());
+        }
     }
 
     private void crearMesa() {

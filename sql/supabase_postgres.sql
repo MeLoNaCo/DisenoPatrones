@@ -3,6 +3,7 @@
 -- Soporta Sucursales, Reportes, State (estado + fecha_estado) y Decorator (extras)
 -- ============================================================================
 
+DROP TABLE IF EXISTS usuario CASCADE;
 DROP TABLE IF EXISTS encuesta_reclamo CASCADE;
 DROP TABLE IF EXISTS historial_estado CASCADE;
 DROP TABLE IF EXISTS reparto CASCADE;
@@ -189,6 +190,20 @@ CREATE TABLE encuesta_reclamo (
     CONSTRAINT fk_encuesta_pedido FOREIGN KEY (idpedido) REFERENCES pedido(id) ON DELETE CASCADE
 );
 
+-- 16. usuario (Credenciales y roles de acceso POS)
+CREATE TABLE usuario (
+    id BIGSERIAL PRIMARY KEY,
+    username VARCHAR(60) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    nombre_mostrar VARCHAR(120) NOT NULL,
+    rol VARCHAR(30) NOT NULL DEFAULT 'CAJERO',
+    idsucursal BIGINT NULL,
+    idempleado INT NULL,
+    activo BOOLEAN NOT NULL DEFAULT TRUE,
+    CONSTRAINT fk_usuario_sucursal FOREIGN KEY (idsucursal) REFERENCES sucursal(id) ON DELETE SET NULL,
+    CONSTRAINT fk_usuario_empleado FOREIGN KEY (idempleado) REFERENCES empleado(id) ON DELETE SET NULL
+);
+
 CREATE INDEX idx_pedido_sucursal_fecha ON pedido (idsucursal, fecha_creacion);
 CREATE INDEX idx_pedido_estado ON pedido (estado);
 
@@ -303,3 +318,10 @@ INSERT INTO historial_estado (idpedido, estado, area, idempleado) VALUES
 (1, 'Entregado', 'SALON', 1),
 (2, 'Pendiente', 'POS', NULL),
 (2, 'Listo para entrega', 'COCINA', 2);
+
+-- Usuarios semilla (contraseñas con hash PBKDF2: admin->admin123, cajero/mesero/cocinero->1234)
+INSERT INTO usuario (username, password_hash, nombre_mostrar, rol, idsucursal, idempleado, activo) VALUES
+('admin', 'pbkdf2:Qc3n2Pl4dBjXsXHRsiHLyQ==:x6YkWiP+f8vQNaSmWL3byMXUyJHa+B0LWlYTrz8EGpE=', 'Administrador', 'ADMIN', NULL, NULL, TRUE),
+('cajero', 'pbkdf2:x/wNMaUwGxCs40yx6m9mGQ==:jcmd1pjebkW0cUdK/I8sY9DGAisZ2NA7zI1M03O+E68=', 'Carla Ruiz', 'CAJERO', 1, 3, TRUE),
+('mesero', 'pbkdf2:J1D1SvAdWfon/kZFbVJhKg==:lZz6/F350m3DfKDkLS1uk37WL/XV+P62P+Yx2vhR31I=', 'Ana Torres', 'MESERO', 1, 1, TRUE),
+('cocinero', 'pbkdf2:4jKmKL85NGBhpeb4DYRk1A==:/zzKcJyOYxL5Vmr1fCK0MViHgsx3sq6b9/0t4FkV/vE=', 'Bruno Díaz', 'COCINERO', 1, 2, TRUE);

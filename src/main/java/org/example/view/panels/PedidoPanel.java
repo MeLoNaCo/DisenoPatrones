@@ -582,7 +582,12 @@ public class PedidoPanel extends JPanel {
         new SwingWorker<ResultadoPedido, Void>() {
             @Override
             protected ResultadoPedido doInBackground() throws Exception {
-                return pedidoFacade.procesarPedido(pedidoValidado);
+                ResultadoPedido res = pedidoFacade.procesarPedido(pedidoValidado);
+                if (mesaSeleccionada != null) {
+                    mesaSeleccionada.setEstado(org.example.entity.EstadoMesa.OCUPADA);
+                    new MesaController().MesaActualizar(mesaSeleccionada);
+                }
+                return res;
             }
 
             @Override

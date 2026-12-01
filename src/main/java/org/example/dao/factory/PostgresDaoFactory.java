@@ -10,6 +10,7 @@ import org.example.dao.postgres.PostgresPedidoDao;
 import org.example.dao.postgres.PostgresProductoDao;
 import org.example.dao.postgres.PostgresReporteDao;
 import org.example.dao.postgres.PostgresSucursalDao;
+import org.example.dao.postgres.PostgresUsuarioDao;
 import org.example.empleadoFactoryMethod.Cargo;
 import org.example.empleadoFactoryMethod.Empleado;
 import org.example.entity.Cliente;
@@ -21,6 +22,7 @@ import org.example.repository.IMesaDao;
 import org.example.repository.IPedidoDao;
 import org.example.repository.IReporteDao;
 import org.example.repository.ISucursalDao;
+import org.example.repository.IUsuarioDao;
 
 /**
  * Familia concreta de DAOs para PostgreSQL en la nube (Supabase).
@@ -75,5 +77,10 @@ public class PostgresDaoFactory implements DaoFactory {
     @Override
     public IInventarioDao crearInventarioDao() {
         return new PostgresInventarioDao();
+    }
+
+    @Override
+    public IUsuarioDao crearUsuarioDao() {
+        return new PostgresUsuarioDao();
     }
 }

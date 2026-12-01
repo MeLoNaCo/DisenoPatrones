@@ -82,7 +82,8 @@ public class CocinaPanel extends JPanel implements PedidoObserver {
         new SwingWorker<List<Pedido>, Void>() {
             @Override
             protected List<Pedido> doInBackground() throws Exception {
-                return new PedidoController().PedidoListar();
+                long idSede = idSedeActiva != null ? idSedeActiva : 1L;
+                return new PedidoController().PedidoListarActivosPorSucursal(idSede);
             }
 
             @Override

@@ -2,89 +2,109 @@ package org.example.view.panels;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import org.example.controller.PedidoController;
-import org.example.dao.PedidoDao;
 import org.example.entity.DetallePedido;
 import org.example.entity.Mesa;
 import org.example.entity.Pedido;
-import org.example.entity.Producto;
+import org.example.entity.Sucursal;
 import org.example.pago.CalculadoraPago;
+import org.example.repository.SesionSucursal;
 import org.example.view.AppTheme;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Timer;
 import java.util.TimerTask;
-import javax.swing.SwingUtilities;
 
+/**
+ * Panel de Entrega y Recojo de Pedidos listos desde Cocina (Salón, Para llevar y Delivery).
+ */
 public class RecogerProductosPanel extends JPanel {
     private final PedidoController pedidoController;
-    private final CardLayout cardLayout;
-    private JPanel contentPanel;
+    private JLabel lblSubtitulo;
     private JButton[] filterButtons;
     private String filtroActual = "Todos";
     private List<Pedido> todosLosPedidos = new ArrayList<>();
     private Timer timerActualizacion;
     private JPanel tarjetasPanel;
+    private boolean cargandoCatalogo = false;
 
     public RecogerProductosPanel(CardLayout cardLayout, JPanel contentPanel) {
-        this.cardLayout = cardLayout;
-        this.contentPanel = contentPanel;
         this.pedidoController = new PedidoController();
         initUI();
-        cargarPedidosDesdeBD();
         iniciarActualizacionAutomatica();
     }
 
     private void initUI() {
-        setLayout(new BorderLayout(0, 16));
+        setLayout(new BorderLayout(0, 14));
         setBackground(AppTheme.BG_MAIN);
         setBorder(new EmptyBorder(16, 20, 16, 20));
 
-        // Filtros en la parte superior
-        JPanel filterBar = crearBarraFiltros();
-        add(filterBar, BorderLayout.NORTH);
+        // Cabecera + Barra de filtros
+        JPanel topContainer = new JPanel(new BorderLayout(0, 12));
+        topContainer.setBackground(AppTheme.BG_MAIN);
 
-        // Contenedor de tarjetas en centro
-        JPanel gridContainer = new JPanel(new BorderLayout());
-        gridContainer.setBackground(AppTheme.BG_MAIN);
-        gridContainer.setBorder(new EmptyBorder(8, 0, 0, 0));
+        JPanel header = new JPanel(new BorderLayout());
+        header.setBackground(AppTheme.BG_MAIN);
 
-        tarjetasPanel = new JPanel();
-        tarjetasPanel.setLayout(new BoxLayout(tarjetasPanel, BoxLayout.Y_AXIS));
+        JPanel titleBox = new JPanel(new GridLayout(2, 1, 0, 3));
+        titleBox.setBackground(AppTheme.BG_MAIN);
+
+        JLabel lblTitulo = new JLabel("Recoger y Entregar Pedidos");
+        lblTitulo.setFont(AppTheme.FONT_TITLE);
+        lblTitulo.setForeground(AppTheme.TEXT_MAIN);
+
+        lblSubtitulo = new JLabel("Pedidos marcados como Listo en Cocina esperando entrega");
+        lblSubtitulo.setFont(AppTheme.FONT_SMALL);
+        lblSubtitulo.setForeground(AppTheme.TEXT_MUTED);
+
+        titleBox.add(lblTitulo);
+        titleBox.add(lblSubtitulo);
+
+        JButton btnActualizar = new JButton("↻ Actualizar");
+        btnActualizar.setFont(AppTheme.FONT_BOLD);
+        btnActualizar.setFocusPainted(false);
+        btnActualizar.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnActualizar.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0; hoverBackground: #f1f5f9;");
+        btnActualizar.addActionListener(e -> cargarPedidosDesdeBD());
+
+        header.add(titleBox, BorderLayout.WEST);
+        header.add(btnActualizar, BorderLayout.EAST);
+
+        topContainer.add(header, BorderLayout.NORTH);
+        topContainer.add(crearBarraFiltros(), BorderLayout.SOUTH);
+        add(topContainer, BorderLayout.NORTH);
+
+        // Grilla responsive de tarjetas
+        tarjetasPanel = new JPanel(new GridLayout(0, 3, 16, 16));
         tarjetasPanel.setBackground(AppTheme.BG_MAIN);
 
-        addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override
-            public void componentShown(java.awt.event.ComponentEvent e) {
-                cargarPedidosDesdeBD();
-            }
-        });
-        org.example.repository.SesionSucursal.getInstancia().suscribirCambio(s -> cargarPedidosDesdeBD());
+        JPanel gridWrapper = new JPanel(new BorderLayout());
+        gridWrapper.setBackground(AppTheme.BG_MAIN);
+        gridWrapper.add(tarjetasPanel, BorderLayout.NORTH);
 
-        JScrollPane scroll = new JScrollPane(tarjetasPanel);
+        JScrollPane scroll = new JScrollPane(gridWrapper);
         scroll.setBackground(AppTheme.BG_MAIN);
         scroll.getViewport().setBackground(AppTheme.BG_MAIN);
         scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
+        add(scroll, BorderLayout.CENTER);
 
-        gridContainer.add(scroll, BorderLayout.CENTER);
-        add(gridContainer, BorderLayout.CENTER);
-
-        // Botón Actualizar al sur
-        JButton btnActualizar = new JButton("Actualizar");
-        btnActualizar.setFont(AppTheme.FONT_BOLD);
-        btnActualizar.setFocusPainted(false);
-        btnActualizar.putClientProperty(FlatClientProperties.STYLE, "arc: 6; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0; hoverBackground: #f1f5f9;");
-        btnActualizar.addActionListener(e -> cargarPedidosDesdeBD());
-        add(btnActualizar, BorderLayout.SOUTH);
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                cargarPedidosDesdeBD();
+            }
+        });
+        SesionSucursal.getInstancia().suscribirCambio(s -> cargarPedidosDesdeBD());
     }
 
     private JPanel crearBarraFiltros() {
@@ -99,14 +119,16 @@ public class RecogerProductosPanel extends JPanel {
             JButton btn = new JButton(categorias[i]);
             btn.setFont(AppTheme.FONT_BOLD);
             btn.setFocusPainted(false);
-            btn.putClientProperty(FlatClientProperties.STYLE, "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0;");
+            btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+            btn.putClientProperty(FlatClientProperties.STYLE,
+                    "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0;");
             btn.addActionListener(e -> actualizarFiltro(idx));
             filterButtons[i] = btn;
             panel.add(btn);
         }
 
-        // Resaltar el primero (Todos)
-        filterButtons[0].putClientProperty(FlatClientProperties.STYLE, "arc: 8; background: #1e293b; foreground: #ffffff; borderWidth: 0;");
+        filterButtons[0].putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #1e293b; foreground: #ffffff; borderWidth: 0;");
         filterButtons[0].setForeground(Color.WHITE);
 
         return panel;
@@ -115,57 +137,47 @@ public class RecogerProductosPanel extends JPanel {
     private void actualizarFiltro(int idx) {
         String[] opciones = {"Todos", "Salón", "Para llevar", "Delivery"};
         filtroActual = opciones[idx];
-        // Reset estilos de todos
         for (JButton btn : filterButtons) {
-            btn.putClientProperty(FlatClientProperties.STYLE, "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0;");
-            btn.setForeground(Color.BLACK);
+            btn.putClientProperty(FlatClientProperties.STYLE,
+                    "arc: 8; background: #ffffff; foreground: #0f172a; borderColor: #e2e8f0;");
+            btn.setForeground(AppTheme.TEXT_MAIN);
         }
-        // Resaltar el seleccionado
-        filterButtons[idx].putClientProperty(FlatClientProperties.STYLE, "arc: 8; background: #1e293b; foreground: #ffffff; borderWidth: 0;");
+        filterButtons[idx].putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #1e293b; foreground: #ffffff; borderWidth: 0;");
         filterButtons[idx].setForeground(Color.WHITE);
 
-        // Recargar la lista con el filtro aplicado
         cargarPedidosFiltro(filtroActual);
-        // Actualizar los contadores en los botones
         actualizarContadoresFiltro();
     }
 
     private void actualizarContadoresFiltro() {
-        int total = obtenerConteoFiltro("Todos");
-        int salon = obtenerConteoFiltro("Salón");
-        int paraLlevar = obtenerConteoFiltro("Para llevar");
-        int delivery = obtenerConteoFiltro("Delivery");
-
-        // Actualizar textos de los botones
-        if (filterButtons != null && filterButtons.length > 0) {
-            filterButtons[0].setText(String.format("Todos (%d)", total));
+        if (filterButtons == null || filterButtons.length < 4) {
+            return;
         }
-        if (filterButtons.length > 1) {
-            filterButtons[1].setText(String.format("Salón (%d)", salon));
-        }
-        if (filterButtons.length > 2) {
-            filterButtons[2].setText(String.format("Para llevar (%d)", paraLlevar));
-        }
-        if (filterButtons.length > 3) {
-            filterButtons[3].setText(String.format("Delivery (%d)", delivery));
-        }
+        filterButtons[0].setText(String.format("Todos (%d)", obtenerConteoFiltro("Todos")));
+        filterButtons[1].setText(String.format("Salón (%d)", obtenerConteoFiltro("Salón")));
+        filterButtons[2].setText(String.format("Para llevar (%d)", obtenerConteoFiltro("Para llevar")));
+        filterButtons[3].setText(String.format("Delivery (%d)", obtenerConteoFiltro("Delivery")));
     }
 
     private int obtenerConteoFiltro(String filtro) {
-        Long idSede = org.example.repository.SesionSucursal.getInstancia().getIdSucursalActiva();
+        Long idSede = SesionSucursal.getInstancia().getIdSucursalActiva();
         int cnt = 0;
         for (Pedido p : todosLosPedidos) {
-            String estado = p.getNombreEstado();
-            boolean esListo = "Listo".equalsIgnoreCase(estado) || "Listo para entrega".equalsIgnoreCase(estado);
-            if (esListo && Objects.equals(p.getIdSucursal(), idSede) && aplicaFiltro(p, filtro)) {
+            if (esPedidoListo(p) && Objects.equals(p.getIdSucursal(), idSede) && aplicaFiltro(p, filtro)) {
                 cnt++;
             }
         }
         return cnt;
     }
 
+    private boolean esPedidoListo(Pedido p) {
+        String estado = p.getNombreEstado();
+        return "Listo".equalsIgnoreCase(estado) || "Listo para entrega".equalsIgnoreCase(estado);
+    }
+
     private boolean aplicaFiltro(Pedido p, String filtro) {
-        String canal = p.getCanalVenta().canal();
+        String canal = p.getCanalVenta() != null ? p.getCanalVenta().canal() : "";
         if ("Todos".equals(filtro)) return true;
         if ("Salón".equals(filtro)) return "local".equalsIgnoreCase(canal);
         if ("Para llevar".equals(filtro)) return !"delivery".equalsIgnoreCase(canal) && !"local".equalsIgnoreCase(canal);
@@ -173,15 +185,23 @@ public class RecogerProductosPanel extends JPanel {
         return true;
     }
 
-    private void cargarPedidosDesdeBD() {
+    public void cargarPedidosDesdeBD() {
         if (cargandoCatalogo) {
             return;
         }
         cargandoCatalogo = true;
+
+        Sucursal suc = SesionSucursal.getInstancia().getSucursalActiva();
+        if (lblSubtitulo != null) {
+            lblSubtitulo.setText("Pedidos listos en Cocina esperando entrega — "
+                    + (suc != null ? suc.getNombre() : "Sede Principal"));
+        }
+
+        final Long idSede = SesionSucursal.getInstancia().getIdSucursalActiva();
         new SwingWorker<List<Pedido>, Void>() {
             @Override
             protected List<Pedido> doInBackground() throws Exception {
-                return pedidoController.PedidoListar();
+                return pedidoController.PedidoListarActivosPorSucursal(idSede != null ? idSede : 1L);
             }
 
             @Override
@@ -200,156 +220,187 @@ public class RecogerProductosPanel extends JPanel {
     }
 
     private void cargarPedidosFiltro(String filtro) {
-        if (tarjetasPanel != null) {
-            Component[] comps = tarjetasPanel.getComponents();
-            for (Component c : comps) {
-                tarjetasPanel.remove(c);
-            }
-            tarjetasPanel.revalidate();
-            tarjetasPanel.repaint();
+        if (tarjetasPanel == null) {
+            return;
         }
+        tarjetasPanel.removeAll();
 
-        int maxItemsPorTarjeta = 3;
-
-        Long idSede = org.example.repository.SesionSucursal.getInstancia().getIdSucursalActiva();
+        Long idSede = SesionSucursal.getInstancia().getIdSucursalActiva();
         List<Pedido> pedidosMostrar = new ArrayList<>();
         for (Pedido p : todosLosPedidos) {
-            String estado = p.getNombreEstado();
-            boolean esListo = "Listo".equalsIgnoreCase(estado) || "Listo para entrega".equalsIgnoreCase(estado);
-            if (!esListo || !Objects.equals(p.getIdSucursal(), idSede)) continue;
+            if (!esPedidoListo(p) || !Objects.equals(p.getIdSucursal(), idSede)) continue;
             if (aplicaFiltro(p, filtro)) {
                 pedidosMostrar.add(p);
             }
         }
 
-        for (Pedido p : pedidosMostrar) {
-            String tiempoListo = "";
-            LocalDateTime fechaEstado = p.getFechaEstado();
-            if (fechaEstado != null) {
-                Duration dur = Duration.between(fechaEstado, LocalDateTime.now());
-                long min = dur.toMinutes();
-                if (min < 0) min = 0;
-                tiempoListo = "Listo hace " + min + " min";
-            }
+        if (pedidosMostrar.isEmpty()) {
+            tarjetasPanel.setLayout(new BorderLayout());
+            JPanel emptyBox = new JPanel();
+            emptyBox.setLayout(new BoxLayout(emptyBox, BoxLayout.Y_AXIS));
+            emptyBox.setBackground(Color.WHITE);
+            emptyBox.putClientProperty(FlatClientProperties.STYLE,
+                    "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
+            emptyBox.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(AppTheme.BORDER, 1),
+                    new EmptyBorder(28, 24, 28, 24)
+            ));
 
-            List<DetallePedido> detalles = p.getDetallePedido();
-            String itemsTexto = construirItemsTexto(detalles, maxItemsPorTarjeta);
-
-            String canal = p.getCanalVenta().canal();
-            String destino;
-            if ("local".equalsIgnoreCase(canal) || "local".equals(canal)) {
-                destino = "#" + p.getId() + " - Salón";
-                Mesa mesa = p.getMesa();
-                if (mesa != null) {
-                    destino += " Mesa " + mesa.getNumero();
-                }
-            } else if ("delivery".equalsIgnoreCase(canal)) {
-                destino = "#" + p.getId() + " - Delivery";
-            } else {
-                destino = "#" + p.getId() + " - Para llevar";
-            }
-
-            CalculadoraPago calc = new CalculadoraPago();
-            BigDecimal total = calc.calcularTotal(p);
-            String totalStr = "S/ " + String.format("%.2f", total);
-
-            JPanel card = crearCardRecoger(p, destino, tiempoListo, itemsTexto, totalStr);
-            card.setMaximumSize(new Dimension(300, 180));
-            card.setPreferredSize(new Dimension(300, 180));
-            if (tarjetasPanel != null) {
-                tarjetasPanel.add(card);
-                tarjetasPanel.add(Box.createRigidArea(new Dimension(0, 8)));
-            }
-        }
-
-        if (tarjetasPanel != null && tarjetasPanel.getComponentCount() == 0) {
-            JLabel lblVacio = new JLabel("No hay pedidos Listo con el filtro seleccionado.");
-            lblVacio.setFont(AppTheme.FONT_REGULAR);
-            lblVacio.setForeground(AppTheme.TEXT_MUTED);
+            JLabel lblVacio = new JLabel("No hay pedidos listos para entrega en \"" + filtro + "\".");
+            lblVacio.setFont(AppTheme.FONT_SUBTITLE);
+            lblVacio.setForeground(AppTheme.TEXT_MAIN);
             lblVacio.setAlignmentX(Component.CENTER_ALIGNMENT);
-            tarjetasPanel.add(lblVacio);
-            tarjetasPanel.revalidate();
-            tarjetasPanel.repaint();
-        }
-    }
 
-    private String construirItemsTexto(List<DetallePedido> detalles, int maxLineas) {
-        if (detalles == null || detalles.isEmpty()) return "";
-        StringBuilder sb = new StringBuilder();
-        int mostradas = 0;
-        int totalProductos = detalles.size();
+            JLabel lblTip = new JLabel("Cuando Cocina marque un pedido como Listo aparecerá aquí automáticamente.");
+            lblTip.setFont(AppTheme.FONT_SMALL);
+            lblTip.setForeground(AppTheme.TEXT_MUTED);
+            lblTip.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        for (DetallePedido d : detalles) {
-            if (mostradas < maxLineas) {
-                if (sb.length() > 0) sb.append(" | ");
-                sb.append(d.getCantidad()).append("x ").append(d.getDescripcion());
-                mostradas++;
+            emptyBox.add(lblVacio);
+            emptyBox.add(Box.createVerticalStrut(6));
+            emptyBox.add(lblTip);
+            tarjetasPanel.add(emptyBox, BorderLayout.CENTER);
+        } else {
+            tarjetasPanel.setLayout(new GridLayout(0, 3, 16, 16));
+            for (Pedido p : pedidosMostrar) {
+                tarjetasPanel.add(crearCardRecoger(p));
             }
         }
 
-        if (detalles.size() > maxLineas) {
-            sb.append(" +").append(totalProductos - maxLineas).append(" más");
-        }
-
-        return sb.toString();
+        tarjetasPanel.revalidate();
+        tarjetasPanel.repaint();
     }
 
-    private JPanel crearCardRecoger(Pedido p, String destino, String tiempoListo, String items, String total) {
-        JPanel card = new JPanel(new BorderLayout(0, 8));
+    private JPanel crearCardRecoger(Pedido p) {
+        JPanel card = new JPanel(new BorderLayout(0, 10));
         card.setBackground(Color.WHITE);
         card.putClientProperty(FlatClientProperties.STYLE, "background: #ffffff; border: 1,1,1,1,#E2E8F0,1,12");
-        card.setBorder(new EmptyBorder(12, 12, 12, 12));
-        card.setMaximumSize(new Dimension(320, 180));
-        card.setPreferredSize(new Dimension(320, 180));
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(AppTheme.BORDER, 1),
+                new EmptyBorder(14, 16, 14, 16)
+        ));
 
-        // Fila superior: destino + tiempo
-        JLabel titleLbl = new JLabel(destino);
+        String canal = p.getCanalVenta() != null ? p.getCanalVenta().canal() : "Para llevar";
+        String badgeTexto;
+        Color badgeFg;
+        Color badgeBg;
+        String textoBtn;
+
+        if ("local".equalsIgnoreCase(canal)) {
+            Mesa mesa = p.getMesa();
+            badgeTexto = mesa != null ? "Salón • Mesa " + mesa.getNumero() : "Salón";
+            badgeFg = AppTheme.STATUS_OPTIMO;
+            badgeBg = new Color(0xDC, 0xFC, 0xE7);
+            textoBtn = "Confirmar en Mesa";
+        } else if ("delivery".equalsIgnoreCase(canal)) {
+            badgeTexto = "Delivery";
+            badgeFg = AppTheme.STATUS_BLUE;
+            badgeBg = new Color(0xE0, 0xF2, 0xFE);
+            textoBtn = "Entregar a Repartidor";
+        } else {
+            badgeTexto = "Para llevar";
+            badgeFg = AppTheme.PRIMARY;
+            badgeBg = new Color(0xFF, 0xF7, 0xED);
+            textoBtn = "Entregar al Cliente";
+        }
+
+        // Cabecera: #Pedido + badge de canal + tiempo/pago
+        JPanel top = new JPanel(new BorderLayout(8, 4));
+        top.setBackground(Color.WHITE);
+
+        JPanel topRow = new JPanel(new BorderLayout());
+        topRow.setBackground(Color.WHITE);
+
+        JLabel titleLbl = new JLabel("Pedido #" + p.getId());
         titleLbl.setFont(AppTheme.FONT_SUBTITLE);
         titleLbl.setForeground(AppTheme.TEXT_MAIN);
-        titleLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel tiempoLbl = new JLabel(tiempoListo);
-        tiempoLbl.setFont(AppTheme.FONT_SMALL);
-        tiempoLbl.setForeground(AppTheme.TEXT_MUTED);
-        tiempoLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel canalBadge = new JLabel(badgeTexto);
+        canalBadge.setFont(AppTheme.FONT_SMALL);
+        canalBadge.setForeground(badgeFg);
+        canalBadge.setBackground(badgeBg);
+        canalBadge.setOpaque(true);
+        canalBadge.setBorder(new EmptyBorder(3, 9, 3, 9));
 
-        JPanel top = new JPanel();
-        top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
-        top.setBackground(Color.WHITE);
-        top.add(titleLbl);
-        top.add(Box.createVerticalStrut(2));
-        top.add(tiempoLbl);
+        topRow.add(titleLbl, BorderLayout.WEST);
+        topRow.add(canalBadge, BorderLayout.EAST);
+
+        String tiempoListo = "Listo para entrega";
+        LocalDateTime fechaEstado = p.getFechaEstado();
+        if (fechaEstado != null) {
+            long min = Math.max(0, Duration.between(fechaEstado, LocalDateTime.now()).toMinutes());
+            tiempoListo = "Listo hace " + min + " min";
+        }
+        String metodoPago = p.getMetodoPago() != null ? p.getMetodoPago().metodo() : "Efectivo";
+
+        JLabel metaLbl = new JLabel(tiempoListo + "  •  Pago: " + metodoPago);
+        metaLbl.setFont(AppTheme.FONT_SMALL);
+        metaLbl.setForeground(AppTheme.TEXT_MUTED);
+
+        top.add(topRow, BorderLayout.NORTH);
+        top.add(metaLbl, BorderLayout.SOUTH);
         card.add(top, BorderLayout.NORTH);
 
-        // Centro: ítems
-        JLabel itemsLbl = new JLabel(items);
-        itemsLbl.setFont(AppTheme.FONT_REGULAR);
-        itemsLbl.setForeground(AppTheme.TEXT_MAIN);
-        itemsLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
-        card.add(itemsLbl, BorderLayout.CENTER);
+        // Centro: lista legible línea por línea de productos
+        JPanel itemsBox = new JPanel();
+        itemsBox.setLayout(new BoxLayout(itemsBox, BoxLayout.Y_AXIS));
+        itemsBox.setBackground(new Color(0xF8, 0xF9, 0xFF));
+        itemsBox.setBorder(new EmptyBorder(8, 10, 8, 10));
 
-        // Fila inferior: total + botón
-        JPanel btm = new JPanel(new BorderLayout(0, 4));
-        btm.setBackground(Color.WHITE);
-        JLabel totLbl = new JLabel("Total: " + total);
-        totLbl.setFont(AppTheme.FONT_BOLD);
-        totLbl.setForeground(AppTheme.TEXT_MAIN);
-        btm.add(totLbl, BorderLayout.NORTH);
-
-        // Botón según el canal
-        String canal = p.getCanalVenta().canal();
-        String textoBtn;
-        if ("local".equalsIgnoreCase(canal) || "local".equals(canal)) {
-            textoBtn = "Confirmar en mesa";
+        List<DetallePedido> detalles = p.getDetallePedido();
+        if (detalles == null || detalles.isEmpty()) {
+            JLabel sinDet = new JLabel("Sin detalle registrado");
+            sinDet.setFont(AppTheme.FONT_SMALL);
+            sinDet.setForeground(AppTheme.TEXT_MUTED);
+            itemsBox.add(sinDet);
         } else {
-            textoBtn = "Entregar pedido";
+            int maxLineas = 4;
+            int mostradas = 0;
+            for (DetallePedido d : detalles) {
+                if (mostradas < maxLineas) {
+                    JLabel itemLbl = new JLabel("• " + d.getCantidad() + "x " + d.getDescripcion());
+                    itemLbl.setFont(AppTheme.FONT_REGULAR);
+                    itemLbl.setForeground(AppTheme.TEXT_MAIN);
+                    itemsBox.add(itemLbl);
+                    mostradas++;
+                }
+            }
+            if (detalles.size() > maxLineas) {
+                JLabel masLbl = new JLabel("+ " + (detalles.size() - maxLineas) + " producto(s) más");
+                masLbl.setFont(AppTheme.FONT_SMALL);
+                masLbl.setForeground(AppTheme.TEXT_MUTED);
+                itemsBox.add(masLbl);
+            }
         }
+        card.add(itemsBox, BorderLayout.CENTER);
+
+        // Pie: total + botón de acción
+        BigDecimal total = p.getTotal() != null ? p.getTotal() : new CalculadoraPago().calcularTotal(p);
+
+        JPanel btm = new JPanel(new BorderLayout(0, 8));
+        btm.setBackground(Color.WHITE);
+
+        JPanel totRow = new JPanel(new BorderLayout());
+        totRow.setBackground(Color.WHITE);
+        JLabel totText = new JLabel("Total:");
+        totText.setFont(AppTheme.FONT_BOLD);
+        totText.setForeground(AppTheme.TEXT_MUTED);
+        JLabel totVal = new JLabel(String.format("S/ %.2f", total.doubleValue()));
+        totVal.setFont(AppTheme.FONT_PRICE);
+        totVal.setForeground(AppTheme.TEXT_MAIN);
+        totRow.add(totText, BorderLayout.WEST);
+        totRow.add(totVal, BorderLayout.EAST);
+
         JButton btnAccion = new JButton(textoBtn);
         btnAccion.setFont(AppTheme.FONT_BOLD);
+        btnAccion.setPreferredSize(new Dimension(0, 38));
         btnAccion.setFocusPainted(false);
-        btnAccion.putClientProperty(FlatClientProperties.STYLE, "arc: 6; background: #ea580c; foreground: #ffffff; hoverBackground: #c2410c; borderWidth: 0;");
+        btnAccion.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnAccion.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #ea580c; foreground: #ffffff; hoverBackground: #c2410c; borderWidth: 0;");
         btnAccion.addActionListener(e -> {
             btnAccion.setEnabled(false);
+            btnAccion.setText("Entregando...");
             new SwingWorker<Void, Void>() {
                 @Override
                 protected Void doInBackground() throws Exception {
@@ -360,33 +411,38 @@ public class RecogerProductosPanel extends JPanel {
 
                 @Override
                 protected void done() {
-                    cargarPedidosDesdeBD();
+                    try {
+                        get();
+                        // Actualización local inmediata tras confirmar entrega en BD
+                        todosLosPedidos.remove(p);
+                        cargarPedidosFiltro(filtroActual);
+                        actualizarContadoresFiltro();
+                    } catch (Exception ex) {
+                        btnAccion.setEnabled(true);
+                        btnAccion.setText(textoBtn);
+                    }
                 }
             }.execute();
         });
-        btm.add(btnAccion, BorderLayout.SOUTH);
 
+        btm.add(totRow, BorderLayout.NORTH);
+        btm.add(btnAccion, BorderLayout.SOUTH);
         card.add(btm, BorderLayout.SOUTH);
         return card;
     }
 
-    // Auto-actualización cada 30 segundos
-    private boolean cargandoCatalogo = false;
-
     private void iniciarActualizacionAutomatica() {
-        timerActualizacion = new Timer();
+        timerActualizacion = new Timer(true);
         timerActualizacion.scheduleAtFixedRate(new TimerTask() {
             @Override
             public void run() {
                 SwingUtilities.invokeLater(() -> {
-                    try {
+                    if (isShowing()) {
                         cargarPedidosDesdeBD();
-                    } catch (Exception ex) {
-                        ex.printStackTrace();
                     }
                 });
             }
-        }, 0, 30000);
+        }, 30000, 30000);
     }
 
     @Override
