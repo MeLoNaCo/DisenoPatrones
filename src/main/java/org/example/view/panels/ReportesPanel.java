@@ -227,9 +227,17 @@ public class ReportesPanel extends JPanel {
                 "arc: 8; background: #b91c1c; foreground: #ffffff; hoverBackground: #991b1b; borderWidth: 0;");
         btnInventario.addActionListener(e -> generarReporte(3));
 
+        JButton btnEstadistico = new JButton("📈 Estadístico");
+        btnEstadistico.setFont(AppTheme.FONT_BOLD);
+        btnEstadistico.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnEstadistico.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 8; background: #7c3aed; foreground: #ffffff; hoverBackground: #6d28d9; borderWidth: 0;");
+        btnEstadistico.addActionListener(e -> generarReporte(4));
+
         btnGroup.add(btnVentas);
         btnGroup.add(btnTop);
         btnGroup.add(btnInventario);
+        btnGroup.add(btnEstadistico);
         panelReportes.add(btnGroup, BorderLayout.EAST);
         add(panelReportes, BorderLayout.SOUTH);
     }
@@ -248,9 +256,11 @@ public class ReportesPanel extends JPanel {
                     case 1:
                         return service.generarReporteVentas(idSuc, sedeTxt, periodoActivo);
                     case 2:
-                        return service.generarReporteTopProductos(idSuc, sedeTxt);
+                        return service.generarReporteTopProductos(idSuc, sedeTxt, periodoActivo);
                     case 3:
                         return service.generarReporteInventario(idSuc, sedeTxt);
+                    case 4:
+                        return service.generarReporteEstadistico(idSuc, sedeTxt, periodoActivo);
                     default:
                         throw new IllegalArgumentException("Tipo de reporte no soportado: " + tipo);
                 }
@@ -261,8 +271,8 @@ public class ReportesPanel extends JPanel {
                 setCursor(Cursor.getDefaultCursor());
                 try {
                     net.sf.jasperreports.engine.JasperPrint print = get();
-                    String titulo = (tipo == 1 ? "Ventas por Sede" : tipo == 2 ? "Top Productos" : "Stock e Inventario")
-                            + " - " + sedeTxt;
+                    String titulo = (tipo == 1 ? "Ventas por Sede" : tipo == 2 ? "Top Productos" : tipo == 3 ? "Stock e Inventario" : "Dashboard Estadístico")
+                            + " - " + sedeTxt + (tipo == 3 ? "" : " (" + periodoActivo + ")");
                     service.visualizarReporte(print, titulo);
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;

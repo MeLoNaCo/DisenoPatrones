@@ -7,8 +7,9 @@
 
     <parameter name="P_ID_SUCURSAL" class="java.lang.Long"/>
     <parameter name="P_NOMBRE_SUCURSAL" class="java.lang.String"/>
-    <parameter name="P_PERIODO" class="java.lang.String"/>
     <parameter name="P_MOTOR_BD" class="java.lang.String"/>
+    <parameter name="P_FECHA_DESDE" class="java.sql.Timestamp"/>
+    <parameter name="P_PERIODO" class="java.lang.String"/>
 
     <queryString>
         <![CDATA[
@@ -21,6 +22,7 @@
         FROM pedido p
         LEFT JOIN sucursal s ON p.idsucursal = s.id
         WHERE ($P{P_ID_SUCURSAL} IS NULL OR p.idsucursal = $P{P_ID_SUCURSAL})
+          AND p.fecha_creacion >= $P{P_FECHA_DESDE}
         ORDER BY p.id DESC
         ]]>
     </queryString>

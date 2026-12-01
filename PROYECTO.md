@@ -20,7 +20,7 @@ Plataforma POS centralizada en Java para cadena de restaurantes multisucursal qu
 - [x] Persistencia dual operativa (MySQL XAMPP con `sp_*` y PostgreSQL Supabase en vivo).
 - [x] Gestión de inventario por sucursal en tiempo real: `InventarioPanel` conectado a `IInventarioDao` (`MySqlInventarioDao` y `PostgresInventarioDao`), con soporte para ajuste y registro de entradas.
 - [x] `PedidoPanel` completo con validación de stock por sede, promociones (`Promocion`, `PromoTemporada`, `PromoCanalDelivery`), descuentos (`Estudiante`, `PrimeraCompra`, `Cupon`), pagos (`Efectivo`, `Tarjeta`, `Yape`), importador de apps externas con `Adapter` y moneda unificada en Soles (`S/`).
-- [x] JasperReports 6.21.3 100% operativo con 3 reportes ejecutivos duales (MySQL + Supabase): Ventas por Sede, Ranking Top Productos y Control de Inventario/Stock Crítico, con visor interactivo Swing (`JasperViewer`) y exportación PDF.
+- [x] JasperReports 6.21.3 100% operativo con 4 reportes (MySQL + Supabase): Ventas por Sede, Top Productos, Inventario/Stock Crítico y Dashboard Estadístico (gráficos pastel + barras con JFreeChart), con visor interactivo Swing (`JasperViewer`) y exportación PDF.
 
 ## 5. Pendientes Restantes
 - [x] Todos los hitos solicitados y los 15 patrones GoF del proyecto están completados y validados con pruebas automatizadas en vivo.
